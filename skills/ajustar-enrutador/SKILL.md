@@ -8,7 +8,7 @@ description: Cuando el usuario pregunta si se puede ajustar, afinar o calibrar e
 Usa esta skill cuando el usuario pregunte **si se puede ajustar, afinar o calibrar** el enrutador de búsqueda (`scripts/buscador/enrutar_busqueda.py`). La respuesta es **sí**, y se hace **por etapas**, sin cambiar nada en caliente y sin prometer una cifra: la precisión se mide con los mensajes del propio usuario.
 
 ## Dos caminos que conviven
-1. **Automático, con el uso:** el enrutador arranca buscando en las dos fuentes (V1 carpeta + V2 conversaciones) y, con las marcas de tus tareas, cada regla va eligiendo sola la combinación más barata que cubra lo que hizo falta (solo V1, solo V2, las dos o ninguna = en vivo). Pide ≈ 25 marcas coherentes por regla. Se ve con `python3 -I scripts/buscador/buscar_todo.py --calibracion`.
+1. **Automático, con el uso:** el enrutador recibe la consulta que Claude escribió con la receta (`buscar_todo.py --auto`; con ella siempre busca si queda algo buscable y muestra 5 conversaciones). Arranca buscando en las dos fuentes (V1 carpeta + V2 conversaciones) y, con las marcas de tus tareas, cada regla va eligiendo sola la combinación más barata que cubra lo que hizo falta (solo V1, solo V2, las dos o ninguna = en vivo). Pide ≈ 25 marcas coherentes por regla. Se ve con `python3 -I scripts/buscador/buscar_todo.py --calibracion`.
 2. **Manual, por etapas** (lo de abajo), para ajustar reglas o temas propios cuando el usuario quiere acelerar o corregir un patrón.
 
 ## Etapas (no saltarse ninguna)

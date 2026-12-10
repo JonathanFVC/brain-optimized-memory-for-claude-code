@@ -5,6 +5,10 @@
 ## Idea
 `CLAUDE.md` carga siempre `.context/directivas-mapa.md`: el **núcleo íntegro** (la directiva máxima, las prioritarias `P1`–`P4` y las secciones 2 y 3) y **una fila por directiva** con su línea en `directivas.md`. La directiva máxima obliga a preguntarse antes de cada acción si cae en alguna fila y, si cae, leer ese apartado completo. Además, el hook `UserPromptSubmit` puntúa cada mensaje contra todas las directivas (BM25 con palabras de disparo curadas) y contra las memorias, e inyecta las más afines **la primera vez que aparecen en la sesión**.
 
+**Aviso de directivas actualizadas:** si editas una directiva que una conversación abierta ya tenía (del núcleo del mapa o inyectada antes), el hook le manda una vez el texto nuevo en su siguiente mensaje (hasta 12,000 caracteres por mensaje; lo demás va como puntero). Así una regla cambiada no espera a que abras otra conversación.
+
+**Directiva 00B (ejemplo en `.context/directivas.md`):** antes de cada búsqueda, Claude escribe la consulta con `docs/receta-consulta-buscador.md`, nunca con la frase cruda del usuario.
+
 ## Archivos
 - `.context/directivas.md`: las reglas (ejemplo incluido; formato descrito al inicio del archivo).
 - `.context/directivas-disparadores.tsv`: `fragmento del título<TAB>palabras` con las que se describe la situación (sube la afinidad).

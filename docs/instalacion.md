@@ -12,10 +12,11 @@
 
 ## Mensaje para tu Claude (cópialo y pégalo)
 ```
-Lee README.md y docs/instalacion.md de este repositorio y ayúdame a instalar la búsqueda local de conversaciones en mi proyecto.
-Antes de ejecutar nada, dime qué vas a hacer. Los pasos con red son preparar_profundo.py (descarga unos 2 GB) y, solo si lo quiero, preparar_maximo.py (≈ 1.2 GB): pídeme confirmación antes de correrlos.
-No modifiques mi CLAUDE.md ni mi .claude/settings.json sin mostrarme primero el cambio exacto, y no subas nada a internet.
-Al terminar corre scripts/buscador/verificar_aislamiento.py y tests/smoke_test.py y cuéntame el resultado.
+Lee 00-LEEME-PRIMERO_READ-ME-FIRST.md de este repositorio e instala la memoria local, paso a paso.
+Primero corre instalar.py sin opciones y explícame el plan: dónde tuviste presencia en mi equipo y si conviene instalar en un proyecto o para todo el equipo.
+No apliques nada (--aplicar) sin mi visto bueno, no modifiques mi CLAUDE.md ni mi .claude/settings.json sin mostrarme el cambio exacto, y no subas nada a internet.
+Los pasos con red son preparar_profundo.py (unos 2 GB) y, solo si lo quiero, preparar_maximo.py (≈ 1.2 GB; en Windows no aplican): pídeme confirmación antes de correrlos.
+Al terminar cuéntame el resultado de las pruebas y, si instalaste modelos, el de scripts/buscador/verificar_aislamiento.py.
 ```
 
 ## 1. Requisitos
@@ -50,7 +51,7 @@ Al terminar corre scripts/buscador/verificar_aislamiento.py y tests/smoke_test.p
 5. **Instala los modelos (con red, tarda varios minutos):** `python3.12 -I scripts/buscador/preparar_profundo.py`. Crea un entorno aislado en `~/.memoria-local/profundo`, descarga los dos modelos con commit fijado y huellas verificadas y, **al terminar, los sella solo contra internet** (si algo falla en el sellado, no queda marcada como lista).
 5b. **(Opcional) Agrega el nivel Máximo (con red, ≈ 1.2 GB):** `python3.12 -I scripts/buscador/preparar_maximo.py`. Descarga `Qwen3-Reranker-0.6B` (Apache-2.0) con commit fijado y huellas verificadas, lo agrega al manifiesto, comprueba que funciona sin red (en el entorno sellado y dentro de `sandbox-exec`) y vuelve a sellar; si algo falla, deja la instalación como estaba.
 6. **Verifica el aislamiento:** `python3.12 -I scripts/buscador/verificar_aislamiento.py` (debe terminar con «AISLADO: todo en orden») y la prueba de humo `python3.12 -I tests/smoke_test.py` (debe decir «TODO OK»).
-7. **Primera búsqueda:** `python3.12 -I scripts/buscador/buscar_sesiones.py "algo que hayan hablado" --excluir <uuid de la sesión actual>`. La primera vez indexa tus sesiones (unos segundos) y, en profundo, vectoriza (≈ 40 s por cada 6,000 turnos).
+7. **Primera búsqueda:** Claude escribe la consulta con `docs/receta-consulta-buscador.md` (nombres concretos, fechas tal cual, sin relleno) y la corre con `python3.12 -I scripts/buscador/buscar_todo.py "<consulta>" --auto --excluir <uuid de la sesión actual>` (solo conversaciones: `buscar_sesiones.py "<consulta>"`). La primera vez indexa tus sesiones (unos segundos) y, en profundo, vectoriza (≈ 40 s por cada 6,000 turnos).
 8. **Reinicia Claude Code** para que cargue los hooks nuevos.
 9. **(Opcional) Elige el modo base:** `python3.12 -I scripts/buscador/buscar_sesiones.py --modo ligero` (valores: `ultraligero`, `ligero`, `profundo`, `maximo`; sin valor muestra el actual).
 
@@ -90,13 +91,13 @@ En los dos modos:
 | Aviso «el nivel Máximo no está instalado» | Falta Qwen3-Reranker | Corre `preparar_maximo.py` (con red) o usa `--profundo` |
 | «ALTO: … alterado (huella distinta)» | Un archivo de modelo cambió | Reinstala: `preparar_profundo.py --reinstalar` |
 | «Ya está instalado y AISLADO…» | Ya se instaló y se selló | Es normal; para actualizar usa `--reinstalar` |
-| Las búsquedas no traen nada | No encuentra tus sesiones | Revisa `CLAUDE_PROJECT_DIR` o usa `--sesiones "~/.claude/projects/*"` |
-| Termina con «→ Sugerencia: confianza baja» | Pregunta vaga o con otras palabras | Repite sin `--ligero` (usa el modo base) o con términos más específicos |
+| Las búsquedas no traen nada | No encuentra tus sesiones | Revisa `~/.memoria-local/fuentes.txt` (lo escribe el instalador; sin él solo busca en el proyecto actual) y `CLAUDE_PROJECT_DIR`, o usa `--sesiones "~/.claude/projects/*"` |
+| Termina con «→ Sugerencia: confianza baja» | Consulta vaga o con otras palabras | Haz UNA segunda consulta con otros nombres de lo mismo (receta, paso 8); o repite sin `--ligero` (usa el modo base) |
 | Los hooks no se disparan | `settings.json` mal mezclado o Claude Code sin reiniciar | Revisa `.claude/settings.json` y reinicia |
 
 ## 6. Actualizar o desinstalar
 - **Actualizar modelos o librerías:** `python3.12 -I scripts/buscador/preparar_profundo.py --reinstalar` (necesita red; retira el sello y lo vuelve a poner).
-- **Desinstalar:** quita los hooks de `.claude/settings.json`, borra `scripts/` y `.context/` de tu proyecto y, para el índice y los modelos: en macOS `chflags -R nouchg ~/.memoria-local/profundo`; luego `chmod -R u+w ~/.memoria-local && rm -rf ~/.memoria-local`.
+- **Desinstalar:** si quieres que Claude Code vuelva a borrar las conversaciones a los 30 días, quita `cleanupPeriodDays` de `~/.claude/settings.json` (el instalador dejó respaldo `.bak-<fecha>`); quita los hooks de `.claude/settings.json`, borra `scripts/` y `.context/` de tu proyecto y, para el índice y los modelos: en macOS `chflags -R nouchg ~/.memoria-local/profundo`; luego `chmod -R u+w ~/.memoria-local && rm -rf ~/.memoria-local`.
 
 ## 7. Privacidad (léelo)
 `~/.memoria-local` contiene **una copia sin enmascarar de tus conversaciones**. No la subas, no la compartas y no la incluyas en repositorios. Más detalle en `docs/seguridad-y-privacidad.md`.
@@ -107,10 +108,11 @@ En los dos modos:
 
 ## Message for your Claude (copy and paste it)
 ```
-Read README.md and docs/instalacion.md in this repository and help me install the local conversation search in my project.
-Before running anything, tell me what you are going to do. The steps that use the network are preparar_profundo.py (about 2 GB) and, only if I want it, preparar_maximo.py (≈ 1.2 GB): ask me for confirmation before running them.
-Do not modify my CLAUDE.md or my .claude/settings.json without first showing me the exact change, and do not upload anything to the internet.
-When finished, run scripts/buscador/verificar_aislamiento.py and tests/smoke_test.py and tell me the result.
+Read 00-LEEME-PRIMERO_READ-ME-FIRST.md in this repository and install the local memory, step by step.
+First run instalar.py with no options and explain the plan: where you have been on my machine and whether to install in one project or for the whole machine.
+Do not apply anything (--aplicar) without my OK, do not modify my CLAUDE.md or my .claude/settings.json without showing me the exact change, and do not upload anything to the internet.
+The steps that use the network are preparar_profundo.py (about 2 GB) and, only if I want it, preparar_maximo.py (≈ 1.2 GB; not on Windows): ask me for confirmation before running them.
+When finished, tell me the result of the tests and, if you installed models, of scripts/buscador/verificar_aislamiento.py.
 ```
 
 ## 1. Requirements
@@ -145,7 +147,7 @@ When finished, run scripts/buscador/verificar_aislamiento.py and tests/smoke_tes
 5. **Install the models (needs network; takes several minutes):** `python3.12 -I scripts/buscador/preparar_profundo.py`. It creates an isolated environment in `~/.memoria-local/profundo`, downloads the two models with a pinned commit and verified hashes and, **when it finishes, seals them from the internet** (if sealing fails, the install is not marked as ready).
 5b. **(Optional) Add the Max level (needs network, ≈ 1.2 GB):** `python3.12 -I scripts/buscador/preparar_maximo.py`. It downloads `Qwen3-Reranker-0.6B` (Apache-2.0) with a pinned commit and verified hashes, adds it to the manifest, checks it works offline (in the sealed environment and inside `sandbox-exec`) and seals again; if anything fails it leaves the install as it was.
 6. **Verify the isolation:** `python3.12 -I scripts/buscador/verificar_aislamiento.py` (must end with "AISLADO: todo en orden") and the smoke test `python3.12 -I tests/smoke_test.py` (must say "TODO OK").
-7. **First search:** `python3.12 -I scripts/buscador/buscar_sesiones.py "something you talked about" --excluir <current session uuid>`. The first time it indexes your sessions (a few seconds) and, in deep mode, builds vectors (≈ 40 s per 6,000 turns).
+7. **First search:** Claude writes the query with `docs/receta-consulta-buscador.md` (concrete names, dates as said, no filler) and runs it with `python3.12 -I scripts/buscador/buscar_todo.py "<query>" --auto --excluir <current session uuid>` (conversations only: `buscar_sesiones.py "<query>"`). The first time it indexes your sessions (a few seconds) and, in deep mode, builds vectors (≈ 40 s per 6,000 turns).
 8. **Restart Claude Code** so it loads the new hooks.
 9. **(Optional) Pick the base mode:** `python3.12 -I scripts/buscador/buscar_sesiones.py --modo ligero` (values: `ultraligero`, `ligero`, `profundo`, `maximo`; with no value it shows the current one).
 
@@ -185,13 +187,13 @@ In both modes:
 | Warning "el nivel Máximo no está instalado" | Qwen3-Reranker is missing | Run `preparar_maximo.py` (needs network) or use `--profundo` |
 | "ALTO: … alterado (huella distinta)" | A model file changed | Reinstall: `preparar_profundo.py --reinstalar` |
 | "Ya está instalado y AISLADO…" | Already installed and sealed | Normal; to update use `--reinstalar` |
-| Searches return nothing | It cannot find your sessions | Check `CLAUDE_PROJECT_DIR` or use `--sesiones "~/.claude/projects/*"` |
-| Ends with "→ Sugerencia: confianza baja" | Vague or differently worded question | Repeat without `--ligero` (it uses the base mode) or with more specific terms |
+| Searches return nothing | It cannot find your sessions | Check `~/.memoria-local/fuentes.txt` (written by the installer; without it only the current project is searched) and `CLAUDE_PROJECT_DIR`, or use `--sesiones "~/.claude/projects/*"` |
+| Ends with "→ Sugerencia: confianza baja" | Vague or differently worded query | Run ONE second query with other names for the same thing (recipe, step 8); or repeat without `--ligero` (it uses the base mode) |
 | Hooks do not fire | `settings.json` merged wrongly or Claude Code not restarted | Check `.claude/settings.json` and restart |
 
 ## 6. Update or uninstall
 - **Update models or libraries:** `python3.12 -I scripts/buscador/preparar_profundo.py --reinstalar` (needs network; removes the seal and puts it back).
-- **Uninstall:** remove the hooks from `.claude/settings.json`, delete `scripts/` and `.context/` from your project and, for the index and models: on macOS `chflags -R nouchg ~/.memoria-local/profundo`; then `chmod -R u+w ~/.memoria-local && rm -rf ~/.memoria-local`.
+- **Uninstall:** if you want Claude Code to delete conversations after 30 days again, remove `cleanupPeriodDays` from `~/.claude/settings.json` (the installer left a `.bak-<date>` backup); remove the hooks from `.claude/settings.json`, delete `scripts/` and `.context/` from your project and, for the index and models: on macOS `chflags -R nouchg ~/.memoria-local/profundo`; then `chmod -R u+w ~/.memoria-local && rm -rf ~/.memoria-local`.
 
 ## 7. Privacy (read this)
 `~/.memoria-local` holds **an unmasked copy of your conversations**. Do not upload it, share it or include it in repositories. More detail in `docs/seguridad-y-privacidad.md`.

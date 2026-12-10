@@ -6,6 +6,11 @@
 - **El índice (`~/.memoria-local/sesiones.db`) y los vectores:** guardan el texto de tus conversaciones **sin enmascarar** (contraseñas incluidas, si las pegaste). Carpeta 700, archivos 600. No los copies, subas ni compartas. `--ocultar` solo enmascara al mostrar resultados.
 - **El registro de uso** (`uso/`): ids y posiciones, no texto, pero revela qué buscas.
 - **Tus directivas y memorias:** suelen describir tu trabajo. Este repositorio trae solo ejemplos ficticios; antes de publicar un repo propio que las incluya, revísalas.
+- **El mapa de lugares** (`~/.memoria-local/lugares.md` y `.json`) y **`fuentes.txt`**: rutas de tu equipo donde Claude tuvo presencia. No traen texto de conversaciones, pero describen tu equipo: no los publiques.
+- **Conservar las conversaciones:** el instalador sube `cleanupPeriodDays` para que Claude Code no las borre a los 30 días. Es lo que permite buscarlas, pero también guarda más tiempo lo que pegaste en ellas; `--sin-retencion` lo omite.
+
+## El instalador
+Sin opciones solo muestra el plan; con `--aplicar` lo ejecuta, sin red y sin `sudo`. Nunca reemplaza un archivo tuyo: deja un respaldo `.bak-<fecha>` y mezcla (`CLAUDE.md`, `.claude/settings.json`); se puede correr varias veces sin duplicar nada. Los modelos no se descargan ahí: al final dice el comando, que se corre con tu confirmación. En Windows los hooks corren sin consola por `hook_seguro.py`, que siempre sale con 0: un fallo del hook no frena a Claude Code.
 
 ## Modelos (solo abiertos y sin código ejecutable)
 `intfloat/multilingual-e5-small` (MIT) y `Alibaba-NLP/gte-multilingual-reranker-base` (Apache-2.0) y, opcional para el modo Máximo, `Qwen/Qwen3-Reranker-0.6B` (Apache-2.0, agregado con `preparar_maximo.py` con las mismas garantías y vuelto a sellar), con **commit fijado** y huellas SHA-256 verificadas contra la API de Hugging Face. El descargador acepta solo texto, json y safetensors (nada de `.bin`, `.py`, onnx ni pickle) y se comprueba que los repos no traigan código (`auto_map`). Antes de cambiar un modelo o un commit, revísalo igual.

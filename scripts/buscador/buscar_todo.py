@@ -62,12 +62,13 @@ def marcar(marca, etiqueta="", cid=None):
 
 def informe():
     from collections import Counter, defaultdict
+    import enrutar_busqueda as E; ambas = E.costo("ambas", 3, E.K_CONV)  # costo de buscar siempre en las dos (3 archivos y 5 conversaciones)
     f = [x for x in _filas(USO)]; mk = {m["id"]: m["marca"] for m in _filas(MARCAS)}
     if not f: return "Sin registro todavía (se llena con --auto)."
     L = [f"# Informe de criterios del enrutador _(generado {time.strftime('%Y-%m-%d %H:%M')}; solo señales, sin texto de mensajes)_", ""]
     por = Counter((x["fuente"] or "no busca") for x in f); tok = sum(x["tokens"] for x in f)
     L += [f"- **{len(f)} decisiones** ({f[0]['ts'][:16]} → {f[-1]['ts'][:16]}) · por fuente: {dict(por)} · urgentes: {sum(x['urgente'] for x in f)}",
-          f"- Tokens estimados {tok} (≈ {tok // len(f)} por mensaje) frente a {1040 * len(f)} si siempre se buscara en las dos con 3 resultados", f"- Con marca de resultado: {sum(1 for x in f if x['id'] in mk)} de {len(f)}", ""]
+          f"- Tokens estimados {tok} (≈ {tok // len(f)} por mensaje) frente a {ambas * len(f)} si siempre se buscara en las dos (3 archivos y 5 conversaciones)", f"- Con marca de resultado: {sum(1 for x in f if x['id'] in mk)} de {len(f)}", ""]
     cruce = defaultdict(Counter)
     for x in f:
         if x["buscar"]: cruce[x["fuente"]][mk.get(x["id"], "sin marca")] += 1
