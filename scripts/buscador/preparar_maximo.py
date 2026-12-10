@@ -4,7 +4,7 @@
 import hashlib, json, os, re, shutil, subprocess, sys, time, urllib.request
 from pathlib import Path
 
-PROF = Path(os.environ.get("BUSCADOR_HOME") or Path.home() / ".memoria-local") / "profundo"; MOD = PROF / "modelos"; MF = PROF / "manifiesto.json"; py = PROF / "venv" / "bin" / "python"
+PROF = Path(os.environ.get("BUSCADOR_HOME") or Path.home() / ".memoria-local") / "profundo"; MOD = PROF / "modelos"; MF = PROF / "manifiesto.json"; py = PROF.joinpath("venv", *("Scripts", "python.exe") if os.name == "nt" else ("bin", "python"))
 REPO, ESPERADO = "Qwen/Qwen3-Reranker-0.6B", "e61197ed4502"; NOMBRE = REPO.replace("/", "__"); destino = MOD / NOMBRE
 PERMITIDO = re.compile(r"(\.json|\.safetensors|\.txt|\.md|\.model|\.jinja)$|^(LICENSE|NOTICE)")
 CODIGO = {".py", ".so", ".dylib", ".pkl", ".pickle", ".bin", ".pt", ".pth", ".onnx", ".sh"}
@@ -57,7 +57,7 @@ try:
         print(f"   {n:36} {p.stat().st_size / 1e6:9.1f} MB", "huella OK" if esp else "")
 except SystemExit: raise
 except Exception as e: salir(f"ALTO: la descarga falló ({type(e).__name__}: {str(e)[:120]}); la instalación sigue como estaba")
-codigo = [p for p in destino.rglob("*") if p.is_file() and p.suffix.lower() in CODIGO]; remoto = [p for p in destino.rglob("config.json") if "auto_map" in p.read_text(encoding="utf-8", errors="ignore")]
+codigo = [p for p in destino.rglob("*") if p.is_file() and p.suffix.lower() in CODIGO]; remoto = [p for p in destino.rglob("*.json") if any(k in p.read_text(encoding="utf-8", errors="ignore") for k in ('"auto_map"', '"trust_remote_code": true'))]
 if codigo or remoto: salir(f"ALTO: el modelo trae código ejecutable ({[p.name for p in codigo + remoto][:4]}); no se instala")
 for p in sorted(destino.rglob("*")):
     if p.is_file(): os.chmod(p, 0o644); st = p.stat(); mf["archivos"][str(p.relative_to(PROF))] = {"size": st.st_size, "mtime_ns": st.st_mtime_ns, "sha256": sha(p)}
@@ -75,10 +75,11 @@ print("OK", [round(float(x), 3) for x in s])
 r = subprocess.run([str(py), "-I", "-c", prueba], capture_output=True, text=True)
 if r.returncode or "OK" not in r.stdout: salir(f"ALTO: Qwen3 no carga o no puntúa bien sin red: {(r.stderr or r.stdout)[-300:]}")
 print("   comprobado sin red en el entorno sellado: Qwen3 carga y ordena bien un par de prueba", r.stdout.strip())
-sb = "/usr/bin/sandbox-exec"
-if os.path.exists(sb):
-    r = subprocess.run([sb, "-p", "(version 1)(allow default)(deny network*)", str(py), "-I", "-c", prueba], capture_output=True, text=True)
-    if r.returncode or "OK" not in r.stdout: salir(f"ALTO: Qwen3 falla dentro de sandbox-exec: {(r.stderr or r.stdout)[-300:]}")
-    print("   comprobado también dentro de sandbox-exec (sin red a nivel de sistema)")
+sys.path.insert(0, str(Path(__file__).resolve().parent)); import buscar_sesiones as BS
+aislar = BS._aislante()
+if aislar:
+    r = subprocess.run(aislar + [str(py), "-I", "-c", prueba], capture_output=True, text=True)
+    if r.returncode or "OK" not in r.stdout: salir(f"ALTO: Qwen3 falla dentro del aislamiento del sistema ({BS.describir_aislante(aislar)}): {(r.stderr or r.stdout)[-300:]}")
+    print(f"   comprobado también dentro del aislamiento del sistema ({BS.describir_aislante(aislar)}, sin red)")
 sellar()
 print(f"LISTO: nivel Máximo instalado ({len([k for k in mf['archivos'] if k.startswith(f'modelos/{NOMBRE}/')])} archivos en el manifiesto), modelos de solo lectura e inmutables. El entorno sigue aislado de internet.")

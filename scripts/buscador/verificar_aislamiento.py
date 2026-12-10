@@ -3,7 +3,7 @@ Revisa: marca de instalación aislada, entorno sin forma de conectarse (aun usan
 import hashlib, json, os, subprocess, sys
 from pathlib import Path
 
-PROF = Path(os.environ.get("BUSCADOR_HOME") or Path.home() / ".memoria-local") / "profundo"; py = PROF / "venv" / "bin" / "python"; fallas = []
+PROF = Path(os.environ.get("BUSCADOR_HOME") or Path.home() / ".memoria-local") / "profundo"; py = PROF.joinpath("venv", *("Scripts", "python.exe") if os.name == "nt" else ("bin", "python")); fallas = []
 
 
 def chequeo(nombre, ok, detalle=""):
@@ -23,8 +23,8 @@ print(ok, os.environ.get("HF_HUB_OFFLINE"), os.environ.get("TRANSFORMERS_OFFLINE
 else:
     chequeo("entorno instalado", False, f"no existe {py}")
 mod = PROF / "modelos"; codigo = [p for p in mod.rglob("*") if p.is_file() and p.suffix.lower() in {".py", ".so", ".dylib", ".pkl", ".pickle", ".bin", ".pt", ".pth", ".onnx", ".sh"}] if mod.exists() else ["(sin modelos)"]
-remoto = [p for p in mod.rglob("config.json") if "auto_map" in p.read_text(encoding="utf-8", errors="ignore")] if mod.exists() else []
-chequeo("los modelos no traen código ejecutable (ni .py, .bin, pickle ni auto_map)", not codigo and not remoto, str(codigo + remoto)[:100])
+remoto = [p for p in mod.rglob("*.json") if any(k in p.read_text(encoding="utf-8", errors="ignore") for k in ('"auto_map"', '"trust_remote_code": true'))] if mod.exists() else []
+chequeo("los modelos no traen código ejecutable (ni .py, .bin, pickle ni auto_map o trust_remote_code en ningún .json)", not codigo and not remoto, str(codigo + remoto)[:100])
 try:
     mf = json.loads((PROF / "manifiesto.json").read_text(encoding="utf-8")); malos = []
     for rel, m in mf["archivos"].items():
@@ -36,10 +36,10 @@ try:
     chequeo(f"huellas SHA-256 de {len(mf['archivos'])} archivos de modelos coinciden con el manifiesto", not malos, str(malos[:3]))
 except Exception as e:
     chequeo("manifiesto de huellas", False, f"{type(e).__name__}: {e}")
-sb = "/usr/bin/sandbox-exec"
-if os.path.exists(sb) and py.exists():
-    r = subprocess.run([sb, "-p", "(version 1)(allow default)(deny network*)", str(py), "-I", "-c", "import _socket; s = _socket.socket(); s.connect(('1.1.1.1', 443)); print('SALIO')"], capture_output=True, text=True)
-    chequeo("el sistema (sandbox-exec) bloquea aun una conexión de bajo nivel", "SALIO" not in r.stdout and r.returncode != 0)
-else:
-    chequeo("aislamiento de red del sistema disponible (sandbox-exec; unshare o bwrap en Linux, no probado)", any(os.path.exists(p) for p in ("/usr/bin/unshare", "/usr/bin/bwrap", "/bin/unshare")), "sin él, buscar_sesiones.py se niega a correr los modelos")
+sys.path.insert(0, str(Path(__file__).resolve().parent)); import buscar_sesiones as BS
+aislar = BS._aislante()
+if aislar and py.exists():
+    chequeo(f"el sistema ({BS.describir_aislante(aislar)}) bloquea aun una conexión de bajo nivel con el Python de los modelos", BS._sin_red(aislar, py))
+elif not aislar:
+    chequeo("aislamiento de red del sistema disponible (sandbox-exec en macOS; filtro seccomp en Linux)", False, "sin él, buscar_sesiones.py se niega a correr los modelos")
 print("\n" + ("AISLADO: todo en orden" if not fallas else "PROBLEMAS: " + ", ".join(fallas))); sys.exit(1 if fallas else 0)

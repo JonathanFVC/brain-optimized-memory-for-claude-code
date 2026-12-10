@@ -18,7 +18,7 @@ import zipfile
 from pathlib import Path
 
 VERSION = "3"
-OMITIR_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv"}  # no se indexan
+OMITIR_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv"}  # no se indexan (los entornos de Python traen miles de archivos de librerías que ensucian los resultados)
 TEXTO = {".md", ".py", ".sql", ".json", ".jsonl", ".csv", ".tsv", ".txt", ".sh", ".yml", ".yaml", ".html", ".js", ".patch",
          ".toml", ".ini", ".cfg", ""}
 DATOS = {".json": 20_000, ".jsonl": 6_000, ".csv": 6_000, ".tsv": 6_000}  # solo cabecera (caracteres)

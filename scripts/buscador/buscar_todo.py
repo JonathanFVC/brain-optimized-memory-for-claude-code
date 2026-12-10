@@ -1,6 +1,8 @@
 """Lanzador de BUSCAR TODO : corre buscar_todo_modelos.py con el Python del entorno aislado dentro de sandbox-exec (sin red a nivel de sistema); falla cerrado si no hay aislamiento.
 Uso: python3.12 -I scripts/buscador/buscar_todo.py "<pregunta>" [-k 3] [--excluir UUID ...] [--urgente|--ligero] [--solo carpeta|conversaciones]
-Con --auto: el enrutador (enrutar_busqueda.py) decide con las señales del pedido si buscar, en qué fuente, cuántos resultados y si es urgente; con --explica solo muestra la decisión, sin buscar."""
+Con --auto: la entrada es la CONSULTA que Claude reescribió con la receta (00B); el enrutador (enrutar_busqueda.decidir_consulta) decide la fuente y el tamaño (carpeta 2 o 3, conversaciones 5)
+y siempre busca si queda algo buscable (desde 2026-12-10: antes descartaba consultas de 1 o 2 palabras y las que nombraban Slack, ALTER o instalar). Con --mensaje decide sobre un mensaje crudo
+(si buscar, en qué fuente, cuántos resultados y si es urgente; reglas de docs/criterio-busqueda.md). Con --explica solo muestra la decisión, sin buscar."""
 import datetime, hashlib, json, os, re, subprocess, sys, time
 from pathlib import Path
 
@@ -111,7 +113,8 @@ def main():
         print("Registro del enrutador borrado."); return 0
     if ("--auto" in args or "--explica" in args) and args and not args[0].startswith("-"):
         import enrutar_busqueda as E
-        msg, resto = args[0], [x for x in args[1:] if x not in ("--auto", "--explica")]; d = E.decidir(msg)
+        crudo = "--mensaje" in args  # sin --mensaje la entrada es la consulta reescrita por Claude con la receta (00B): no se descarta por corta ni se recorta
+        msg, resto = args[0], [x for x in args[1:] if x not in ("--auto", "--explica", "--mensaje")]; d = E.decidir(msg) if crudo else E.decidir_consulta(msg)
         if os.environ.get("BUSCADOR_CALIBRACION", "1") != "0":  # el enrutador arranca buscando en las dos y se calibra regla por regla con las marcas (calibrar_enrutador.py)
             import calibrar_enrutador as CAL; d = CAL.aplicar(d, _filas(USO), _filas(MARCAS))
         if "--explica" in args: print(json.dumps(d, ensure_ascii=False, indent=1)); return 0
@@ -119,10 +122,11 @@ def main():
             registrar(msg, d); print(f"No hace falta buscar: {d['motivo']}.")
             if d.get("siguiente"): print("→ " + d["siguiente"])
             return 0
-        print(f"[enrutador] {d['fuente']} · {d['k']} resultados{' · rutas' if d['rutas'] else ''}{' · urgente' if d['urgente'] else ''} · ≈ {d['tokens_aprox']} tokens · {d['motivo']}", file=sys.stderr)
+        tam = f"{d['k']} de carpeta + {d.get('k_conv') or d['k']} de conversaciones" if d['fuente'] == "ambas" else f"{d.get('k_conv') or d['k'] if d['fuente'] == 'conversaciones' else d['k']}"
+        print(f"[enrutador] {d['fuente']} · {tam} resultados{' · rutas' if d['rutas'] else ''}{' · urgente' if d['urgente'] else ''} · ≈ {d['tokens_aprox']} tokens · {d['motivo']}", file=sys.stderr)
         if d["rutas"]: return ejecutar([sys.executable, "-I", str(AQUI / "buscar.py"), d.get("consulta", msg), "--rutas", "-k", "5"], msg=msg, d=d)
-        args = [d.get("consulta", msg), "-k", str(d["k"])] + ([] if d["fuente"] == "ambas" else ["--solo", d["fuente"]]) + (["--urgente"] if d["urgente"] else []) + [x for x in resto if x not in ("--urgente", "--ligero")]
-    py = PROF / "venv" / "bin" / "python"
+        args = [d.get("consulta", msg), "-k", str(d["k"])] + (["--k-conv", str(d["k_conv"])] if d.get("k_conv") else []) + ([] if d["fuente"] == "ambas" else ["--solo", d["fuente"]]) + (["--urgente"] if d["urgente"] else []) + [x for x in resto if x not in ("--urgente", "--ligero")]
+    py = PROF.joinpath("venv", *("Scripts", "python.exe") if os.name == "nt" else ("bin", "python"))
     if not py.exists(): print("[ALTO] falta el entorno de modelos (~/.memoria-local/profundo/venv); prepáralo con preparar_profundo.py.", file=sys.stderr); return 2
     aislar = bs._aislante()
     if aislar is None and not os.environ.get("BUSCADOR_PERMITIR_SIN_SANDBOX"):

@@ -20,7 +20,7 @@ Si hay duda entre «tarea del proyecto» y «genérico», **se busca** (cuesta �
 Una búsqueda por tarea. Si el resultado es de **confianza baja**, se **reformula una sola vez** con otros términos; después se dice «no encontré» y se sigue. Máximo 2 búsquedas por pedido. No se repite la misma consulta en la misma sesión.
 
 ## 4. Cómo formular la consulta
-Términos distintivos, no el mensaje entero: el ID o enlace del ticket, el archivo o la ruta, la tabla, el proyecto, la persona, el texto exacto del error, y el tema en 2–4 palabras. Una fecha en español («ayer», «el 12 de enero») filtra por día. Si el pedido no trae nada concreto, se usan sus 3–5 palabras más específicas.
+**Con la receta `docs/receta-consulta-buscador.md` (directiva 00B):** la escribe quien busca, con lo que tiene a la vista, antes de llamar al buscador. En corto: términos distintivos, no el mensaje entero: el ID o enlace del ticket, el archivo o la ruta, la tabla, el proyecto, la persona, el texto exacto del error, y el tema en 2–4 palabras. Una fecha en español («ayer», «el 12 de enero») filtra por día. Si el pedido no trae nada concreto, se usan sus 3–5 palabras más específicas.
 
 ## 5. Qué fuente, qué modo y cuántos resultados (lo decide quien busca, con estas señales)
 **Costo medido de una búsqueda** (tokens de salida): ambas fuentes con 3 resultados ≈ 1,040 · ambas con 2 ≈ 730 · solo conversaciones ≈ 580 · solo carpeta ≈ 490 · solo rutas (V1 rápida, 5 resultados) ≈ 330. El modo urgente no ahorra tokens (≈ 1,070): ahorra tiempo (≈ 5 s en vez de ≈ 9 s).
@@ -86,6 +86,21 @@ El enrutador busca con el **contenido** del pedido (no con la instrucción) y di
 - **Ritmo esperado:** ≈ 1,000 marcas en total para las reglas frecuentes; las raras pueden no estrecharse nunca. Con las 221 etiquetas reales del autor, repetidas en orden, ninguna regla llegó al umbral: es seguro (sin fallos graves arrancando en las dos) pero no ahorra hasta tener más marcas. En esas pruebas los modelos generales (embeddings, clasificadores) no mejoraron a las reglas.
 - **Ajuste manual por etapas:** skill `ajustar-enrutador`. Estado: `--calibracion`. Apagar: `BUSCADOR_CALIBRACION=0`.
 
+## 5 sexies. La consulta de la receta y 5 resultados de conversaciones _(2026-12-10)_
+- **Qué cambió:** `buscar_todo.py --auto` ya no trata la entrada como un mensaje crudo: es la **consulta que Claude escribió con la receta (00B)**. El enrutador (`decidir_consulta`) **siempre busca** si queda alguna palabra buscable y solo decide la fuente y el tamaño. Ya no descarta consultas de 1 o 2 palabras («render», «Zafiro»), ni las que nombran Slack, un comando, instalar o una captura, ni las recorta como «texto pegado». Solo no busca si la consulta está vacía o es un saludo. Las reglas de la sección 5 bis (si buscar o no) siguen en `decidir(msg)` para mensajes crudos (`--mensaje`) y deciden igual que antes.
+- **Tamaño:** conversaciones **siempre 5 resultados** (`BUSCADOR_K_CONV`), porque el acierto medido con casos reales es el top 5. La carpeta conserva 2 o 3 resultados (5 con rutas).
+- **Costo:** ≈ 30 + 160 por resultado de carpeta + 190 por resultado de conversación: las dos fuentes con 3 + 5 ≈ 1,460 tokens de salida; con 2 + 5 ≈ 1,300; solo conversaciones ≈ 980 (≈ +270 tokens por búsqueda frente a mostrar 3).
+- **Medido por el autor** (28 casos reales, solo con lo que existía antes de cada pedido, modo Máximo). «Acierto visible» = la conversación correcta sale entre lo que de verdad le llega a Claude:
+
+| Quién escribe la consulta | Antes, 1 consulta | Antes, con la 2.ª | Ahora, 1 consulta | Ahora, con la 2.ª | Techo (Máximo, top 5) |
+|---|---|---|---|---|---|
+| Receta, modelos chicos y medianos (8 corridas, 224 búsquedas) | 73 % | 80 % | **83 %** | **88 %** | 83 % |
+| El asistente en su momento, sin receta (16) | 15 | 15 | **16** | **16** | 16 |
+| Palabras del usuario tal cual (28) | 17 | 17 | 18 | 18 | 18 |
+
+- **Antes se perdía por:** consultas que el enrutador no buscaba («respuesta corta», «pedido vago») y resultados que estaban del lugar 3 al 5 cuando solo se mostraban 2 o 3. Ahora lo que falla solo falla en el orden del modo Máximo.
+- **Carpeta (V1):** se excluyen `.venv` y `venv` (miles de archivos de librerías de terceros que salían primero en búsquedas cortas); en las pruebas de la carpeta el acierto queda igual o un poco mejor y cada consulta es más rápida.
+
 ## 6. Qué se hace con el resultado
 - Es un **mapa**, no la respuesta: se abre el rango citado (`ruta:línea` o `sesión:línea`), se mira la **fecha** (puede haber decisiones superadas) y se **verifica el estado vivo** antes de afirmar algo.
 - La confianza «baja» no se cita como hecho; «media» y «alta» se verifican igual.
@@ -139,7 +154,7 @@ If it is unclear whether it is a "project task" or "generic", **search** (≈ 1,
 One search per task. If the result has **low confidence**, **reformulate once** with different terms; then say "nothing found" and move on. At most 2 searches per request. Never repeat the same query in a session.
 
 ## 4. How to phrase the query
-Distinctive terms, not the whole message: the ticket ID or link, the file or path, the table, the project, the person, the exact error text, and the topic in 2–4 words. A date in Spanish ("ayer", "el 12 de enero") filters by day. If the request has nothing concrete, use its 3–5 most specific words.
+**With the recipe `docs/receta-consulta-buscador.md` (directive 00B):** whoever searches writes it, with what is in view, before calling the search. In short: distinctive terms, not the whole message: the ticket ID or link, the file or path, the table, the project, the person, the exact error text, and the topic in 2–4 words. A date in Spanish ("ayer", "el 12 de enero") filters by day. If the request has nothing concrete, use its 3–5 most specific words.
 
 ## 5. Which source, which mode and how many results (decided by whoever searches, using these signals)
 **Measured cost of one search** (output tokens): both sources with 3 results ≈ 1,040 · both with 2 ≈ 730 · conversations only ≈ 580 · folder only ≈ 490 · paths only (V1 fast, 5 results) ≈ 330. Urgent mode does not save tokens (≈ 1,070): it saves time (≈ 5 s instead of ≈ 9 s).
@@ -193,6 +208,9 @@ The router searches with the **content** of the request (not the instruction) an
 - **Probe:** one time in ten a narrowed rule searches both anyway; a narrow search contributes only marks that **reveal a failure** (matching ones do not count: we do not know what was missed).
 - **Expected pace:** ≈ 1,000 marks in total for the frequent rules; rare ones may never narrow. With the author's 221 real labels replayed in order, no rule reached the threshold: it is safe (no serious failures starting from both) but it does not save tokens until there are more marks. In those tests general models (embeddings, classifiers) did not beat the rules.
 - **Manual adjustment in stages:** skill `ajustar-enrutador`. Status: `--calibracion`. Turn off: `BUSCADOR_CALIBRACION=0`.
+
+## 5 sexies. The recipe query and 5 conversation results _(2026-12-10)_
+`buscar_todo.py --auto` now treats its input as the query Claude wrote with the recipe (00B). `decidir_consulta` always searches when anything searchable is left; it only picks the source and size, and it no longer drops 1–2 word queries or queries naming Slack, a command, install or a screenshot. Conversations always show 5 results (`BUSCADOR_K_CONV`); the folder keeps 2–3 (5 with paths). Raw-message rules remain in `decidir(msg)` (`--mensaje`) with the same decisions as before. Measured by the author on 28 real cases, visible accuracy with recipe queries went from 73 % to 83 % with one query and from 80 % to 88 % with the backup query, matching Max mode's top-5 ceiling. Cost ≈ +270 output tokens per search. Folder index: `.venv`/`venv` are excluded (thousands of third-party library files that showed up first in short searches).
 
 ## 6. What to do with the result
 - It is a **map**, not the answer: open the cited range (`path:line` or `session:line`), check the **date** (decisions may be superseded) and **verify the live state** before asserting anything.

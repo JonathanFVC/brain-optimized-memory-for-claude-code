@@ -21,6 +21,6 @@ f, m = filas("comando pegado", [], "ninguna"); a, _ = C.accion_vigente("comando 
 fs = [{"id": "a", "regla": R, "accion": "v2"}, {"id": "b", "regla": R, "accion": "v2"}, {"id": "c", "regla": R, "accion": "ambas"}]; ev = C.evidencia(fs, [{"id": "a", "marca": "v2"}, {"id": "b", "marca": "ambas"}, {"id": "c", "marca": "v2"}])[R]
 ok(sorted(ev) == ["ambas", "v2"], "marca de una búsqueda estrecha: cuenta solo si revela falla (b), no si coincide (a)")
 ok(C.regla_id("tema propio «deploy» → ambas (enrutador-temas.tsv) · calibrado: v2") == "tema propio «» → ambas (enrutador-temas.tsv)", "regla_id quita lo variable y la nota de calibrado")
-r = C.aplicar(d, [], [], prior="ambas"); ok(r["fuente"] == "ambas" and r["tokens_aprox"] == 1040 and "calibrado" in r["motivo"], "arranque: aplicar amplía a las dos")
+r = C.aplicar(d, [], [], prior="ambas"); ok(r["fuente"] == "ambas" and r["tokens_aprox"] == C.COSTO["ambas"] and r.get("k_conv") == C.K_CONV and "calibrado" in r["motivo"], "arranque: aplicar amplía a las dos")
 r = C.aplicar(d, [], [], prior="reglas"); ok(r["fuente"] == "conversaciones", "prior «reglas»: conserva la decisión original")
 print("\n" + ("TODO OK" if not F else f"{F} FALLAS")); sys.exit(1 if F else 0)

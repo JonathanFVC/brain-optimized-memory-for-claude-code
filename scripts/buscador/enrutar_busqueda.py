@@ -2,12 +2,20 @@
 decidir(mensaje) → {buscar, fuente: carpeta|conversaciones|ambas, k, rutas, urgente, motivo, tokens_aprox}.
 Reglas (en este orden): 1) saludos y respuestas cortas, seguimientos cortos de la tarea en curso («súbelo»), y pedidos GENÉRICOS sin nada del proyecto → no se busca; 2) urgencia («YA», «apúrate», «urgente»…) → modo ligero solo para esa búsqueda;
 3) señales de LO HABLADO (verbos de pasado con el usuario, fechas, «¿qué decidimos?», o una pregunta en pasado en general) → conversaciones; señales de LO ESCRITO («¿dónde está…?», «¿qué doc…?», «¿en qué archivo…?») → carpeta (solo rutas si basta ubicar el archivo); ambas señales o ninguna → las dos;
-4) tamaño: 2 resultados si lo buscado es exacto (ID, archivo, error literal, texto entre comillas); si no, 3. Costos medidos (tokens de salida): ambas k3 ≈ 1,040 · ambas k2 ≈ 730 · conversaciones ≈ 580 · carpeta ≈ 490 · rutas ≈ 330.
+4) tamaño: carpeta 2 resultados si lo buscado es exacto (ID, archivo, error literal, texto entre comillas), si no 3; conversaciones SIEMPRE 5 (BUSCADOR_K_CONV), la meta medida con casos reales es el top 5 (2026-12-10).
+Costos (tokens de salida, ≈ 30 + 160 por resultado de carpeta + 190 por resultado de conversación): ambas k3+5 ≈ 1,460 · ambas k2+5 ≈ 1,300 · conversaciones k5 ≈ 980 · carpeta ≈ 510 · rutas ≈ 330.
+decidir_consulta(q) (lo que usa buscar_todo.py --auto desde 2026-12-10): la entrada ya es la consulta que Claude reescribió con la receta (00B), no un mensaje crudo; no se le aplican las reglas que
+deciden SI buscar (respuesta corta, pedido vago, comando, instalación, cómo-hacer, fuente externa, adjunto, ticket o texto pegado) ni se recorta: solo se decide la fuente y el tamaño. decidir(msg) sigue igual para mensajes crudos.
 Patrones genéricos; BUSCADOR_ID_PATRON agrega el de tus tickets. Las listas están a propósito al inicio del archivo para ajustarlas a otro idioma o equipo."""
 import os, re, unicodedata
 from pathlib import Path
 
-TOKENS = {"ambas3": 1040, "ambas2": 730, "conversaciones": 580, "carpeta": 490, "rutas": 330, "nada": 0}
+TOKENS = {"ambas3": 1040, "ambas2": 730, "conversaciones": 580, "carpeta": 490, "rutas": 330, "nada": 0}  # con 3 resultados por fuente (medidos 2026-11-26)
+K_CONV = int(os.environ.get("BUSCADOR_K_CONV", "5"))  # resultados de conversaciones: el acierto medido con casos reales es el top 5 (2026-12-10); con 2 o 3 se perdía lo que caía del 3.º al 5.º lugar
+def costo(fuente, k, k_conv, rutas=False):
+    """Tokens de salida aproximados: ≈ 30 + 160 por resultado de carpeta + 190 por resultado de conversación (ajustado a lo medido con 3 resultados)."""
+    if rutas: return TOKENS["rutas"]
+    return 30 + (160 * k if fuente in ("carpeta", "ambas") else 0) + (190 * k_conv if fuente in ("conversaciones", "ambas") else 0)
 
 
 def norm(s): return "".join(c for c in unicodedata.normalize("NFD", s.lower()) if unicodedata.category(c) != "Mn")
@@ -139,37 +147,39 @@ def urgente_en_pedido(msg, ids):
     return False
 
 
-def decidir(msg):
+def _decidir(msg, consulta=False):
     msg = re.sub(r"\[Image: source:[^\]]*\]", "[Image #0]", msg)  # el marcador del sistema trae una ruta interna (su ruta interna parecía un ID de ticket)
     if re.fullmatch(r"(\s*\[Image #\d+\]\s*)+", msg): return {"buscar": False, "fuente": None, "k": 0, "rutas": False, "urgente": False, "refs": [], "tokens_aprox": 0, "motivo": "solo una imagen: se lee primero", "siguiente": SIG_EXTERNO}
-    n = norm(msg); refs = referencias(msg); pegado = ticket_pegado(msg, refs); pegado_txt = (not pegado) and (msg.count("\n") >= 2 or len(msg) > 400)
+    n = norm(msg); refs = referencias(msg); pegado = (not consulta) and ticket_pegado(msg, refs); pegado_txt = (not consulta) and (not pegado) and (msg.count("\n") >= 2 or len(msg) > 400)
     urgente = urgente_en_pedido(msg, refs.get("id", [])) if (pegado or pegado_txt) else bool(URGENTE_YA.search(msg) or URGENTE.search(n))
     hablado, escrito, ubicar = bool(HABLADO.search(n)), bool(ESCRITO.search(n)), bool(UBICAR.search(n))
     morfo = bool(PASADO_MORFO.search(n)) and bool(INTERROGATIVA.search(n))  # pregunta en pasado aunque no traiga una señal explícita
     base = {"buscar": False, "fuente": None, "k": 0, "rutas": False, "urgente": urgente, "refs": list(refs), "tokens_aprox": 0}
-    if (len(msg.strip()) < 12 and not refs) or SALUDO.match(n): return {**base, "motivo": "saludo o respuesta corta"}  # un ID suelto («ABC-123») sí se busca
-    if AVANCE.search(n) and not refs and len(msg.strip()) <= 60: return {**base, "motivo": "seguimiento: «¿qué sigue?» continúa lo que se está haciendo en la sesión"}
+    if consulta:  # consulta de la receta (00B): «render» o «Zafiro» son búsquedas válidas; solo se descarta si no queda nada buscable
+        if SALUDO.match(n) or not (palabras_contenido(msg) or refs or especificos(msg)): return {**base, "motivo": "consulta sin palabras buscables"}
+    elif (len(msg.strip()) < 12 and not refs) or SALUDO.match(n): return {**base, "motivo": "saludo o respuesta corta"}  # un ID suelto («ABC-123») sí se busca
+    if not consulta and AVANCE.search(n) and not refs and len(msg.strip()) <= 60: return {**base, "motivo": "seguimiento: «¿qué sigue?» continúa lo que se está haciendo en la sesión"}
     en_curso = bool(EN_CURSO.search(n))
-    if GENERICO.match(n) and not refs and not hablado and not escrito and not en_curso: return {**base, "motivo": "pedido genérico sin nada del proyecto"}
-    if len(msg.strip()) <= 32 and SEGUIMIENTO.search(n) and not (refs or hablado or escrito): return {**base, "motivo": "seguimiento corto dentro de la tarea en curso"}
+    if not consulta and GENERICO.match(n) and not refs and not hablado and not escrito and not en_curso: return {**base, "motivo": "pedido genérico sin nada del proyecto"}
+    if not consulta and len(msg.strip()) <= 32 and SEGUIMIENTO.search(n) and not (refs or hablado or escrito): return {**base, "motivo": "seguimiento corto dentro de la tarea en curso"}
     if pegado: return {**base, "buscar": True, "fuente": "ambas", "k": 2, "motivo": "ticket pegado: se busca por ID y título en las dos fuentes", "tokens_aprox": TOKENS["ambas2"], "consulta": consulta_corta(msg, refs)}
     if pegado_txt:
         q = consulta_corta(msg, {})
         if q: return {**base, "buscar": True, "fuente": "ambas", "k": 3, "motivo": "texto pegado sin ID: se busca por su contenido, no por todo el texto", "tokens_aprox": TOKENS["ambas3"], "consulta": q}
         return {**base, "motivo": "texto pegado sin contenido buscable", "siguiente": SIGUIENTE}
-    adj = [] if pegado else adjuntos(msg)
+    adj = [] if (pegado or consulta) else adjuntos(msg)
     if adj:  # archivo adjunto por ruta: un documento (pdf, xlsx, docx, csv…) se LEE por su ruta y se busca por su nombre y tema (V1 solo indexa la carpeta del proyecto: no encuentra lo de Descargas); una imagen sin nombre útil se lee primero
         resto = limpiar_consulta(ADJ_RUTA.sub(" ", msg)); nombres = [a for a, _ in adj if a]; docs = [r for _, r in adj if r.rsplit(".", 1)[-1].lower() not in ("png", "jpg", "jpeg", "heic", "gif")]
         q = " ".join(nombres + ([resto] if resto else []))[:160].strip()
         if docs and not nombres and len(palabras_contenido(resto)) < 3: q = (" ".join(re.sub(r"[_\-.]+", " ", r.rsplit("/", 1)[-1].rsplit(".", 1)[0]) for r in docs)[:120] + " " + resto).strip()  # nombre genérico y pedido corto: igual se busca por el nombre del archivo
         if nombres or docs or len(palabras_contenido(resto)) >= 3: return {**base, "buscar": True, "fuente": "ambas", "k": 2, "motivo": "archivo adjunto: se lee por su ruta y se busca por su nombre y tema", "tokens_aprox": TOKENS["ambas2"], "consulta": q}
         return {**base, "motivo": "imagen sin nombre útil (captura o nombre genérico): se lee primero", "siguiente": SIG_EXTERNO}
-    if COMANDO.match(msg) and "?" not in msg and not (hablado or escrito): return {**base, "motivo": "comando o configuración pegado (nada que buscar)", "siguiente": SIG_WEB}
-    if INSTALAR.search(n) and not escrito and not hablado: return {**base, "motivo": "instalación o configuración general (búsqueda en la web)", "siguiente": SIG_WEB}
+    if not consulta and COMANDO.match(msg) and "?" not in msg and not (hablado or escrito): return {**base, "motivo": "comando o configuración pegado (nada que buscar)", "siguiente": SIG_WEB}
+    if not consulta and INSTALAR.search(n) and not escrito and not hablado: return {**base, "motivo": "instalación o configuración general (búsqueda en la web)", "siguiente": SIG_WEB}
     urls = re.findall(r"https?://\S+", msg)
-    if urls and set(refs) <= {"url"} and not any(d in u for u in urls for d in PROPIOS) and len(palabras_contenido(limpiar_consulta(msg))) < 3: return {**base, "motivo": "enlace externo sin más contexto: se abre primero", "siguiente": SIG_URL}
+    if not consulta and urls and set(refs) <= {"url"} and not any(d in u for u in urls for d in PROPIOS) and len(palabras_contenido(limpiar_consulta(msg))) < 3: return {**base, "motivo": "enlace externo sin más contexto: se abre primero", "siguiente": SIG_URL}
     if en_curso and not refs and not escrito and not hablado: return {**base, "buscar": True, "fuente": "ambas", "k": 3, "motivo": "estado de algo en curso o en cola: se busca en las dos", "tokens_aprox": TOKENS["ambas3"]}
-    if HOWTO.match(n) and not refs and not escrito and not hablado: return {**base, "motivo": "pregunta general de cómo-hacer (búsqueda en la web)", "siguiente": SIG_WEB}
+    if not consulta and HOWTO.match(n) and not refs and not escrito and not hablado: return {**base, "motivo": "pregunta general de cómo-hacer (búsqueda en la web)", "siguiente": SIG_WEB}
     if TEMAS and not refs:
         fs = {f for rx, f, k in TEMAS if rx.search(n)}; ks = [k for rx, f, k in TEMAS if rx.search(n)]
         if fs:
@@ -178,12 +188,12 @@ def decidir(msg):
             fu = {"conv": "conversaciones", "carp": "carpeta", "ambas": "ambas"}[f]; tt = TOKENS["conversaciones"] if f == "conv" else (TOKENS["carpeta"] if f == "carp" else TOKENS["ambas3"])
             return {**base, "buscar": True, "fuente": fu, "k": 3, "motivo": f"tema propio «{ks[0]}» → {fu} (enrutador-temas.tsv)", "tokens_aprox": tt}
     cl = limpiar_consulta(msg); cw = palabras_contenido(cl)
-    if not refs and EXTERNO.search(n): return {**base, "motivo": "depende de una fuente externa (Slack/Jira): se lee primero", "siguiente": SIG_EXTERNO}
-    if not refs and ADJUNTO.search(n) and (not (hablado or morfo) or len(cw) < 4): return {**base, "motivo": "depende de un adjunto o imagen que no está en el texto", "siguiente": SIG_EXTERNO}
+    if not consulta and not refs and EXTERNO.search(n): return {**base, "motivo": "depende de una fuente externa (Slack/Jira): se lee primero", "siguiente": SIG_EXTERNO}
+    if not consulta and not refs and ADJUNTO.search(n) and (not (hablado or morfo) or len(cw) < 4): return {**base, "motivo": "depende de un adjunto o imagen que no está en el texto", "siguiente": SIG_EXTERNO}
     if REFPREVIA.search(n) and len(cw) >= 2 and not refs: hablado = True; fuente_previa = True
     else: fuente_previa = False
     pregunta = bool(INTERROGATIVA.search(n)) and len(cw) >= 2  # una pregunta concreta de 2 palabras («¿qué proyectos son de X?») sí se busca
-    if not refs and not hablado and not escrito and not morfo and not pregunta and len(cw) < 3 and especificos(cl) < 2:
+    if not consulta and not refs and not hablado and not escrito and not morfo and not pregunta and len(cw) < 3 and especificos(cl) < 2:
         return {**base, "motivo": "sin contenido: solo una instrucción" if not cw else "pedido vago (menos de 3 palabras de contenido)", "siguiente": SIGUIENTE}
     exacto = any(k in refs for k in EXACTO); k = 2 if exacto else 3
     if hablado and escrito: fuente, motivo = "ambas", "señales de lo hablado y de lo escrito"
@@ -196,6 +206,26 @@ def decidir(msg):
     rutas = fuente == "carpeta" and ubicar
     t = TOKENS["rutas"] if rutas else (TOKENS["carpeta"] if fuente == "carpeta" else (TOKENS["conversaciones"] if fuente == "conversaciones" else TOKENS[f"ambas{k}"]))
     out = {**base, "buscar": True, "fuente": fuente, "k": 5 if rutas else k, "rutas": rutas, "motivo": motivo, "tokens_aprox": t}
-    if refs.get("id") and "url" in refs: out["consulta"] = consulta_corta(msg, refs)  # URL de ticket: ID + nombre de la URL
+    if consulta: pass  # la consulta de la receta (00B) se busca tal como la escribió Claude
+    elif refs.get("id") and "url" in refs: out["consulta"] = consulta_corta(msg, refs)  # URL de ticket: ID + nombre de la URL
     elif cl and cl != msg.strip(): out["consulta"] = cl  # la instrucción («apóyame con…») no entra a la consulta
     return out
+
+
+def _tamano(d):
+    """Conversaciones siempre con K_CONV resultados (la carpeta conserva su k); recalcula el costo."""
+    if d.get("buscar") and d.get("fuente") in ("conversaciones", "ambas"):
+        d["k_conv"] = max(d.get("k") or 0, K_CONV); d["tokens_aprox"] = costo(d["fuente"], d["k"], d["k_conv"], d.get("rutas"))
+    elif d.get("buscar"): d["k_conv"] = 0; d["tokens_aprox"] = costo(d["fuente"], d["k"], 0, d.get("rutas"))
+    return d
+
+
+def decidir(msg):
+    """Mensaje crudo del usuario (pruebas, --explica de mensajes, --mensaje)."""
+    return _tamano(_decidir(msg))
+
+
+def decidir_consulta(q):
+    """Consulta ya reescrita por Claude con la receta (00B): siempre se busca si queda algo buscable; solo se decide la fuente y el tamaño."""
+    d = _decidir(q, consulta=True); d["consulta_00b"] = True
+    return _tamano(d)

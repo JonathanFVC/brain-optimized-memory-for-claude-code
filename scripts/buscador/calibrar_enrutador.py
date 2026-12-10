@@ -9,7 +9,8 @@ import hashlib, json, math, os, re, sys
 from pathlib import Path
 
 Z = 1.645; OBJETIVO = float(os.environ.get("BUSCADOR_COBERTURA", "0.90")); SONDEO = 0.10
-COSTO = {"ninguna": 0, "v1": 490, "v2": 580, "ambas": 1040}; ORDEN = ["ninguna", "v1", "v2", "ambas"]
+COSTO = {"ninguna": 0, "v1": 510, "v2": 980, "ambas": 1460}  # tokens de salida con 3 resultados de carpeta y K_CONV (5) de conversaciones (2026-12-10)
+K_CONV = int(os.environ.get("BUSCADOR_K_CONV", "5")); ORDEN = ["ninguna", "v1", "v2", "ambas"]
 CUBRE = {"ninguna": {"ninguna"}, "v1": {"v1", "ninguna"}, "v2": {"v2", "ninguna"}, "ambas": {"v1", "v2", "ambas", "ninguna"}}
 FUENTE_A_ACCION = {"carpeta": "v1", "conversaciones": "v2", "ambas": "ambas"}; ACCION_A_FUENTE = {"v1": "carpeta", "v2": "conversaciones", "ambas": "ambas"}
 FIJAS = ("saludo", "seguimiento", "sin contenido", "pedido vago", "solo una imagen", "imagen sin nombre", "texto pegado sin contenido")  # no pueden buscar o no hay nada que calibrar: se respetan siempre
@@ -78,8 +79,8 @@ def aplicar(d, filas, marcas, prior=None):
     out.update({"regla": rid, "original": orig, "accion": a, "sondeo": sondeo, "calibracion": nota})
     if a != orig:
         out["motivo"] = d["motivo"] + f" · calibrado: {a}"
-        if a == "ninguna": out.update({"buscar": False, "fuente": None, "k": 0, "rutas": False, "tokens_aprox": 0})
-        else: out.update({"buscar": True, "fuente": ACCION_A_FUENTE[a], "k": 3 if a != "v1" else 5 if d.get("rutas") else 3, "rutas": False, "tokens_aprox": COSTO[a]})
+        if a == "ninguna": out.update({"buscar": False, "fuente": None, "k": 0, "k_conv": 0, "rutas": False, "tokens_aprox": 0})
+        else: out.update({"buscar": True, "fuente": ACCION_A_FUENTE[a], "k": 3 if a != "v1" else 5 if d.get("rutas") else 3, "k_conv": K_CONV if a in ("v2", "ambas") else 0, "rutas": False, "tokens_aprox": COSTO[a]})
     return out
 
 

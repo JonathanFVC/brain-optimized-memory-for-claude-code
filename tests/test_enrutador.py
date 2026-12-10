@@ -38,4 +38,22 @@ for msg, buscar, fuente, k, urgente in CASOS:
     fallas += not ok; print("OK   " if ok else "FALLA", repr(msg[:60]), "→", (d["fuente"] or "no busca"), d["k"], "urgente" if d["urgente"] else "", "" if ok else f"(se esperaba {fuente} {k} {'urgente' if urgente else ''})")
 d = E.decidir(CASOS[7][0]); ok = d.get("consulta", "").startswith("ABC-123") and "hablamos" not in d.get("consulta", "")
 fallas += not ok; print("OK   " if ok else "FALLA", "ticket pegado: la consulta es el ID y el título, no todo el texto", repr(d.get("consulta")))
+# consulta ya escrita con la receta (decidir_consulta, la que usa buscar_todo.py --auto desde 2026-12-10): siempre busca si queda algo buscable,
+# no se recorta y muestra 5 conversaciones (BUSCADOR_K_CONV); solo un saludo o una consulta vacía no buscan
+CONSULTAS = [  # (consulta, buscar, fuente)
+    ("Zafiro", True, None),                                   # una sola pista: se busca sola
+    ("render", True, None),
+    ("contrato Grupo Norte cláusula penalización entregas tardías", True, None),
+    ("checa slack cliente formato reporte", True, None),     # como mensaje crudo no buscaría (fuente externa)
+    ("brew install jq error permisos", True, None),           # como mensaje crudo no buscaría (comando pegado)
+    ("Ana reporte ventas por sucursal ayer", True, "conversaciones"),
+    ("hola", False, None),
+    ("", False, None),
+]
+for q, buscar, fuente in CONSULTAS:
+    d = E.decidir_consulta(q)
+    ok = d["buscar"] == buscar and (fuente is None or d["fuente"] == fuente) and (not buscar or d["fuente"] == "carpeta" or d.get("k_conv") == E.K_CONV) and (not buscar or d.get("consulta", q) == q)
+    fallas += not ok; print("OK   " if ok else "FALLA", "consulta", repr(q), "→", (d["fuente"] or "no busca"), "carpeta", d["k"], "conversaciones", d.get("k_conv"), "" if ok else f"(se esperaba {'buscar' if buscar else 'no buscar'} {fuente or ''})")
+ok = E.decidir("checa el slack y dime qué pidió el cliente")["buscar"] is False and E.decidir_consulta("slack cliente pidió formato")["buscar"] is True
+fallas += not ok; print("OK   " if ok else "FALLA", "mismo tema: el mensaje crudo no busca y la consulta de la receta sí")
 print("\n" + ("TODO OK" if not fallas else f"{fallas} FALLAS")); sys.exit(1 if fallas else 0)

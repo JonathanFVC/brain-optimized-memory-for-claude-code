@@ -30,7 +30,14 @@ from pathlib import Path
 RAIZ = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())  # proyecto cuyas sesiones se buscan por defecto
 BASE = Path(os.environ.get("BUSCADOR_HOME") or Path.home() / ".memoria-local")  # índice, modelos y registro de uso (fuera del proyecto)
 DB_DEF = BASE / "sesiones.db"
-SES_DEF = Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(RAIZ))  # sesiones de ESTE proyecto; con --sesiones se da otra carpeta o un glob (p. ej. ~/.claude/projects/*)
+_SLUG = re.sub(r"[^A-Za-z0-9]", "-", str(RAIZ))  # como Claude Code: todo lo que no sea letra o número pasa a «-»; más de 200 caracteres se corta y lleva un hash
+SES_PROY = Path(os.environ.get("CLAUDE_CONFIG_DIR", "").strip() or Path.home() / ".claude").expanduser() / "projects" / (_SLUG if len(_SLUG) <= 200 else _SLUG[:200] + "-*")  # sesiones de ESTE proyecto
+FUENTES = BASE / "fuentes.txt"  # una carpeta o glob por línea (lo escribe el instalador tras descubrir dónde están las conversaciones); si existe, manda
+def _fuentes_def():
+    try: ls = [l.strip() for l in FUENTES.read_text(encoding="utf-8").splitlines() if l.strip() and not l.lstrip().startswith("#")]
+    except OSError: ls = []
+    return "\n".join(ls) if ls else str(SES_PROY)
+SES_DEF = _fuentes_def()  # todas las fuentes elegidas al instalar o, sin fuentes.txt, solo las de este proyecto; con --sesiones se da otra carpeta o glob
 VERSION = "7"
 CAP_TEXTO = 6000
 INCLUIR_HERR = True  # incluye entradas (SQL, comandos, ediciones) y resultados de herramientas de cada turno (se decide con --herramientas si|no)
@@ -136,9 +143,17 @@ def _limpio(t):
     return PEGADO.sub("", REM.sub("", t)).strip()
 
 
+def _ruta_larga(p):
+    """En Windows, las rutas de más de ~260 caracteres solo se abren con el prefijo \\\\?\\ (si LongPathsEnabled está apagado)."""
+    s = str(p)
+    if os.name != "nt" or len(s) < 240 or s.startswith("\\\\?\\"): return s
+    s = os.path.abspath(s).replace("/", "\\")
+    return "\\\\?\\UNC\\" + s[2:] if s.startswith("\\\\") else "\\\\?\\" + s
+
+
 def titulo_de(ruta):
     t = ""
-    with open(ruta, encoding="utf-8", errors="ignore") as f:
+    with open(_ruta_larga(ruta), encoding="utf-8", errors="ignore") as f:
         for l in f:
             if "custom-title" in l or "agent-name" in l:
                 try:
@@ -174,7 +189,7 @@ def _herramienta(b):
 def turnos_de(ruta):
     """[{n, n2, ts, u, a}] un turno = mensaje del usuario + texto de Claude hasta el siguiente mensaje del usuario."""
     out, act = [], None
-    with open(ruta, encoding="utf-8", errors="ignore") as f:
+    with open(_ruta_larga(ruta), encoding="utf-8", errors="ignore") as f:
         for n, l in enumerate(f, 1):
             if '"user"' not in l and '"assistant"' not in l:
                 continue
@@ -222,7 +237,7 @@ def abrir(db):
     db = Path(db)
     db.parent.mkdir(parents=True, exist_ok=True)
     try:
-        os.chmod(db.parent, 0o700)
+        db.parent.mkdir(mode=0o700, exist_ok=True); os.chmod(db.parent, 0o700)
     except OSError:
         pass
     con = sqlite3.connect(str(db))
@@ -282,16 +297,25 @@ def reindexar(con, ruta):
             con.execute("INSERT INTO h_pal(rowid,texto) VALUES(?,?)", (cur.lastrowid, _cont(h_)))
             con.execute("INSERT INTO h_pref(rowid,texto) VALUES(?,?)", (cur.lastrowid, _prefijos(h_)))
         n += 1
-    st = ruta.stat()
+    st = os.stat(_ruta_larga(ruta))
     con.execute("INSERT OR REPLACE INTO archivos VALUES(?,?,?)", (uuid, st.st_size, st.st_mtime_ns))
     return n
 
 
 def listar_sesiones(spec):
-    spec = str(spec)
-    if os.path.isdir(spec):
-        spec = os.path.join(spec, "*.jsonl")
-    return sorted(Path(p) for p in glob.glob(os.path.expanduser(spec)))
+    """Una o varias fuentes (una por línea): carpeta, glob de carpetas (p. ej. ~/.claude/projects/*) o glob de .jsonl."""
+    out = set()
+    for s in str(spec).splitlines():
+        s = os.path.expanduser(s.strip())
+        if not s:
+            continue
+        for m in (glob.glob(s) if glob.has_magic(s) else [s]):
+            ml = _ruta_larga(m)  # Windows: carpetas de conversaciones abiertas en rutas de más de 260 caracteres (2026-12-10)
+            if os.path.isdir(ml):
+                out.update(Path(m) / x for x in os.listdir(ml) if x.endswith(".jsonl") and not x.startswith(".") and os.path.isfile(os.path.join(ml, x)))
+            elif m.endswith(".jsonl") and os.path.isfile(ml):
+                out.add(Path(m))
+    return sorted(out)
 
 
 def sincronizar(con, spec, excluir=(), forzar=False):
@@ -300,7 +324,7 @@ def sincronizar(con, spec, excluir=(), forzar=False):
     for p in listar_sesiones(spec):
         if any(p.stem.startswith(x) for x in excluir):
             continue
-        vistos.add(p.stem); st = p.stat()
+        vistos.add(p.stem); st = os.stat(_ruta_larga(p))
         if not forzar and previos.get(p.stem) == (st.st_size, st.st_mtime_ns):
             continue
         reindexar(con, p); nuevos += 1
@@ -480,16 +504,62 @@ def borrar_uso():
     return f"Registro de uso borrado ({n} archivos)."
 
 
+# Prueba de bajo nivel (con _socket, que salta cualquier parche de Python): cada intento debe fallar con «sin permiso» (EACCES/EPERM), que es lo que
+# responde un aislante del sistema; «no hay red» o «no hay ruta» NO cuenta (un equipo desconectado no está aislado). connect() de UDP hacia direcciones
+# de documentación solo pregunta al sistema si hay ruta, y el TCP va al propio equipo (127.0.0.1): no sale nada a la red.
+_PRUEBA_RED = """import _socket, errno, sys
+mal = []
+for nombre, fam, tipo, dest in (("ipv4-udp", _socket.AF_INET, _socket.SOCK_DGRAM, ("192.0.2.1", 9)), ("ipv4-tcp", _socket.AF_INET, _socket.SOCK_STREAM, ("127.0.0.1", 9)),
+                               ("ipv6", _socket.AF_INET6, _socket.SOCK_DGRAM, ("2001:db8::1", 9)), ("unix", _socket.AF_UNIX, _socket.SOCK_STREAM, sys.argv[1])):
+    try:
+        s = _socket.socket(fam, tipo); s.settimeout(3)
+        s.connect(dest); mal.append(nombre + ":conecta")
+    except OSError as e:
+        if e.errno not in (errno.EACCES, errno.EPERM): mal.append(nombre + ":" + str(errno.errorcode.get(e.errno)))
+print("sin-red" if not mal else "HAY-RED " + " ".join(mal)); sys.exit(1 if mal else 0)"""
+
+
+def _sin_red(prefijo, py=None):
+    """¿Este aislante corta la red de raíz aquí? Corre la prueba de bajo nivel dentro de él (con el Python indicado, por defecto este).
+    Desde fuera se abre un socket Unix que escucha de verdad: dentro, conectarse a él también debe dar «sin permiso»."""
+    import shutil, socket, tempfile
+    d = tempfile.mkdtemp(prefix="sr"); srv = None
+    try:
+        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); srv.bind(os.path.join(d, "s")); srv.listen(1)
+        r = subprocess.run(prefijo + [str(py or sys.executable), "-I", "-c", _PRUEBA_RED, os.path.join(d, "s")], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    finally:
+        if srv: srv.close()
+        shutil.rmtree(d, ignore_errors=True)
+    return r.returncode == 0 and "sin-red" in r.stdout
+
+
+def describir_aislante(c):
+    """Nombre corto del aislamiento de red del sistema para los mensajes."""
+    if not c: return "ninguno"
+    if "sandbox-exec" in c[0]: return "sandbox-exec (macOS)"
+    return ("espacio de red vacío (unshare) + " if "unshare" in c[0] else "") + "filtro seccomp del kernel (Linux)"
+
+
+_AISLANTE = []
+
+
 def _aislante():
-    """Comando que antepone un aislamiento de RED del sistema (sin red para el hijo y sus procesos): sandbox-exec en macOS; unshare o bwrap en Linux (no probado en Linux). None si no hay."""
+    """Comando que antepone un aislamiento de RED del sistema (sin red para el hijo y TODOS sus procesos). None si no hay.
+    macOS: sandbox-exec (deny network*). Linux: filtro seccomp del kernel (sin_red_linux.py: el kernel rechaza todo socket; sin root, sirve en
+    Ubuntu 24.04 y en contenedores) y, donde unshare -rn funciona, además un espacio de red vacío. Windows: no hay sin permisos de administrador.
+    En Linux solo se usa si la prueba de bajo nivel confirma aquí mismo que corta la red."""
+    if _AISLANTE: return _AISLANTE[0]
     import shutil
+    c = None
     if os.path.exists("/usr/bin/sandbox-exec"):
-        return ["/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)(deny network*)"]
-    if shutil.which("unshare"):
-        return [shutil.which("unshare"), "-rn", "--"]
-    if shutil.which("bwrap"):
-        return [shutil.which("bwrap"), "--bind", "/", "/", "--dev-bind", "/dev", "/dev", "--unshare-net", "--"]
-    return None
+        c = ["/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)(deny network*)"]
+    elif sys.platform.startswith("linux"):
+        sr = [sys.executable, "-I", str(Path(__file__).resolve().with_name("sin_red_linux.py")), "--"]
+        un = shutil.which("unshare")
+        c = next((x for x in ([[un, "-rn", "--"] + sr] if un else []) + [sr] if _sin_red(x)), None)
+    _AISLANTE.append(c); return c
 
 
 def modo_base():
@@ -505,18 +575,18 @@ def guardar_modo(v):
 
 
 def lanzar_profundo(modo="--profundo"):
-    """--profundo: corre buscar_profundo.py con el Python del entorno aislado, dentro de sandbox-exec sin red (capa de sistema; las otras dos capas, archivos y código, van dentro del programa)."""
+    """--profundo: corre buscar_profundo.py con el Python del entorno aislado, dentro del aislamiento de red del sistema (sandbox-exec en macOS, filtro seccomp en Linux; las otras dos capas, archivos y código, van dentro del programa)."""
     if os.environ.get("BUSCADOR_SESIONES_EN_PROFUNDO"):  # protección 2: jamás lanzarse a sí mismo (evita bucles de procesos)
         print("[alto] el modo profundo ya está corriendo; no se vuelve a lanzar.", file=sys.stderr)
         return 3
-    py, prog = PROF / "venv" / "bin" / "python", Path(__file__).resolve().with_name("buscar_profundo.py")
+    py, prog = PROF.joinpath("venv", *("Scripts", "python.exe") if os.name == "nt" else ("bin", "python")), Path(__file__).resolve().with_name("buscar_profundo.py")
     if not py.exists() or not (PROF / "manifiesto.json").exists():
         print("[aviso] para instalar el modo profundo: python3.12 -I scripts/buscador/preparar_profundo.py (README.md).", file=sys.stderr)
         return 2
     args = [x for x in sys.argv[1:] if x not in ("--profundo", "--ligero", "--maximo")] + ([] if modo == "--profundo" else [modo])  # --ligero (V2 + gte), --profundo (+ vectores e5), --maximo (+ Qwen3 en los 5 mejores)
     aislar = _aislante()
     if aislar is None and not os.environ.get("BUSCADOR_PERMITIR_SIN_SANDBOX"):  # falla cerrado: por seguridad los modelos NO corren sin aislamiento de red del sistema
-        print("[ALTO] no hay forma de aislar la red a nivel de sistema (sandbox-exec en macOS; unshare o bwrap en Linux): por seguridad no se corren los modelos. "
+        print("[ALTO] no hay forma de aislar la red a nivel de sistema (sandbox-exec en macOS; filtro seccomp en Linux; Windows no tiene): por seguridad no se corren los modelos. "
               "Con BUSCADOR_PERMITIR_SIN_SANDBOX=1 correrían solo con las capas de archivos y de código (menos seguro).", file=sys.stderr)
         return 4
     if aislar is None:
@@ -530,7 +600,7 @@ def main():
     ap = argparse.ArgumentParser(description="Busca en conversaciones pasadas (modo aparte, 100 % local).")
     ap.add_argument("pregunta", nargs="?")
     ap.add_argument("-k", type=int, default=5)
-    ap.add_argument("--sesiones", default=str(SES_DEF), help="carpeta o glob de .jsonl (por defecto, solo las de este proyecto)")
+    ap.add_argument("--sesiones", default=str(SES_DEF), help="carpeta o glob de .jsonl (por defecto, las de fuentes.txt o, si no existe, solo las de este proyecto)")
     ap.add_argument("--db", default=os.environ.get("BUSCADOR_SESIONES_DB", str(DB_DEF)))
     ap.add_argument("--excluir", nargs="*", default=[], help="prefijos de uuid de sesiones a no indexar (p. ej. la sesión actual)")
     ap.add_argument("--hoy", help="fecha de referencia AAAA-MM-DD para «ayer», «hace N días»…")

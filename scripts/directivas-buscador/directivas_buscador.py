@@ -6,9 +6,14 @@
   directivas_buscador.py buscar "texto"  prueba a mano (imprime titulos, puntajes y tamano de la inyeccion)
   directivas_buscador.py guarda          compara directivas contra mapa (avisa si hay desfase)
 
+Aviso de directivas actualizadas (2026-12-10): si una directiva que la conversación ya tiene (núcleo del mapa o inyectada antes)
+cambió después de que la conversación empezó, el hook le manda una vez el texto nuevo (ver actualizadas_de_sesion).
+
 Se corre siempre con: python3 -I <este archivo> <comando>
 Detalle: README.md y docs/
 """
+import glob
+import hashlib
 import json
 import math
 import os
@@ -37,6 +42,8 @@ BONO_SLUG_MEM = 3.0   # por cada palabra del mensaje que está en el nombre (slu
 TOP_K = 3
 CAP_TEXTO = 6000      # caracteres de una directiva inyectada completa (2,600 hasta 2026-11-25: cortaba 14 de 88 directivas, entre ellas la 0 ter; ahora es una red de seguridad: la más larga mide 4,935 sin procedencia)
 CAP_TOTAL = 8000      # tope de la inyeccion por mensaje
+CAP_ACTUALIZADAS = 12000  # tope del aviso de directivas actualizadas por mensaje (lo que no cabe va como puntero)
+RESPALDOS = os.path.join(RAIZ, "respaldos", "directivas-antes-*.md")  # copias con shutil.copy2: conservan la hora en que se escribió esa versión
 BONO_DISPARADOR = 4.0  # por cada palabra del mensaje que coincide con los disparadores curados de la directiva
 REL_MIN = 0.55        # un resultado debe tener al menos esta fraccion del mejor puntaje
 ABS_MIN = 6.5         # puntaje minimo absoluto (sin senal, no se inyecta nada)
@@ -88,9 +95,9 @@ def titulo(l):
     return t if len(t) <= 120 else t[:117].rstrip() + "..."
 
 
-def cargar():
-    """Devuelve (unidades, nucleo_lineas). unidad = dict(n, parent, titulo, texto, header)."""
-    with open(DIRECTIVAS, encoding="utf-8") as f:
+def cargar(ruta=None):
+    """Devuelve (unidades, nucleo_lineas). unidad = dict(n, parent, titulo, texto, header). ruta: otra versión de directivas.md (un respaldo)."""
+    with open(ruta or DIRECTIVAS, encoding="utf-8") as f:
         L = f.read().split("\n")
     inicio = next(i for i, l in enumerate(L) if l.startswith("**00."))
     unidades, parent, nucleo = [], "", []
@@ -113,7 +120,7 @@ def cargar():
             continue
         if sec_actual:
             nucleo.append((n, l))
-        prioritaria = re.match(r"^\*\*(00|P[1-4])\. ", l) is not None  # P1-P4: las tres alertas (2026-11-23)
+        prioritaria = re.match(r"^\*\*(00B?|P[1-4])\. ", l) is not None  # P1-P4: las tres alertas (2026-11-23); 00B: buscadores (2026-12-09)
         if prioritaria:
             nucleo.append((n, l))
         if "[ELIMINADA" in l or "(Retirada" in l:
@@ -135,7 +142,7 @@ def generar_mapa():
         "",
         "**Antes de cada respuesta o acción: ¿lo que voy a hacer cae en alguna fila de abajo?** Si cae, leer ESE apartado completo en `.context/directivas.md` (la línea `L<n>` indica dónde; `Read` con `offset` y `limit` 1) y seguirlo al pie de la letra. Un hook (`UserPromptSubmit`) ya inyecta el texto de las directivas más afines a cada mensaje del usuario, pero no sustituye este repaso. Manda la última orden explícita del usuario en el chat.",
         "",
-        "## Núcleo (texto íntegro: directiva máxima, las tres alertas prioritarias P1 a P4, escrituras y credenciales)",
+        "## Núcleo (texto íntegro: directiva máxima, la máxima de los buscadores (00B), las tres alertas prioritarias P1 a P4, escrituras y credenciales)",
         "",
     ]
     for n, l in nucleo:
@@ -330,6 +337,95 @@ def mapa_desactualizado():
         return True
 
 
+def clave(u):
+    """Llave estable de una directiva: su ID si lo tiene (00B, P1, 0 bis…); si no, su título."""
+    m = re.match(r"^((?:00B?|P\d+|\d+(?: bis| ter)?))\. ", u["titulo"])
+    return "id:" + m.group(1) if m else "t:" + norm(u["titulo"])[:100]
+
+
+def huella(u):
+    """Huella del texto sin notas de procedencia: agregar solo una fecha o una cita no cuenta como cambio."""
+    return hashlib.sha1(re.sub(r"\s+", " ", sin_procedencia(u["texto"])).strip().encode()).hexdigest()[:12]
+
+
+def version_en(t):
+    """directivas.md tal como estaba en el instante t: el actual o el respaldo más reciente escrito antes de t."""
+    cands = [(os.path.getmtime(p), p) for p in glob.glob(RESPALDOS)] + [(os.path.getmtime(DIRECTIVAS), DIRECTIVAS)]
+    previas = [c for c in cands if c[0] <= t]
+    return max(previas)[1] if previas else None
+
+
+def carga_del_mapa(tr):
+    """Cuándo cargó la conversación el mapa por última vez: al crearse el transcript o en su última compactación
+    (al compactar, Claude Code vuelve a cargar CLAUDE.md). Busca la marca desde el final, por bloques."""
+    from datetime import datetime
+    st = os.stat(tr)
+    t = st.st_birthtime
+    pat = b'"subtype":"compact_boundary"'
+    with open(tr, "rb") as f:
+        fin, bloque = st.st_size, 8 << 20
+        while fin > 0:
+            ini = max(0, fin - bloque)
+            f.seek(ini)
+            trozo = f.read(fin - ini + len(pat))
+            i = trozo.rfind(pat)
+            if i >= 0:
+                pos = ini + i
+                f.seek(max(0, pos - (1 << 20)))
+                cerca = f.read(2 << 20)
+                j = pos - max(0, pos - (1 << 20))
+                linea = cerca[cerca.rfind(b"\n", 0, j) + 1:]
+                linea = linea[:linea.find(b"\n")] if b"\n" in linea else linea
+                m = re.search(rb'"timestamp":"([^"]+)"', linea)
+                if m:
+                    t = max(t, datetime.fromisoformat(m.group(1).decode().replace("Z", "+00:00")).timestamp())
+                break
+            fin = ini
+    return t
+
+
+def huellas_iniciales(datos, vistas, unidades):
+    """Lo que la conversación ya tiene: el núcleo (lo cargó con el mapa) y lo inyectado antes, en la versión vigente cuando cargó el mapa.
+    Sin transcript, se toma la versión actual (no se avisa nada)."""
+    try:
+        ruta = version_en(carga_del_mapa(datos.get("transcript_path") or ""))
+    except (OSError, AttributeError, ValueError):
+        ruta = None
+    viejas = cargar(ruta)[0] if ruta and ruta != DIRECTIVAS else unidades
+    vis = {x for x in vistas if isinstance(x, int)}
+    return {clave(u): huella(u) for u in viejas if u["nucleo"] or u["n"] in vis}
+
+
+def actualizadas_de_sesion(unidades, h):
+    """Directivas que la conversación ya tiene y cambiaron desde entonces; actualiza h. Las retiradas o renombradas no se adivinan."""
+    actual = {clave(u): u for u in unidades}
+    cambios = []
+    for k, hv in list(h.items()):
+        u = actual.get(k)
+        if u is not None and huella(u) != hv:
+            cambios.append(u)
+            h[k] = huella(u)
+    for k, u in actual.items():  # directiva que entró al núcleo después (nueva o promovida): también se avisa
+        if u["nucleo"] and k not in h:
+            cambios.append(u)
+            h[k] = huella(u)
+    if not cambios:
+        return ""
+    partes = ["[Directivas ACTUALIZADAS después de que empezó esta conversación (automático). Este texto sustituye al que cargaste al inicio (mapa de CLAUDE.md) o al que se inyectó antes: manda este.]"]
+    total = len(partes[0])
+    for u in sorted(cambios, key=lambda u: u["n"]):
+        t = sin_procedencia(u["texto"])
+        if len(t) > CAP_TEXTO:
+            t = t[:CAP_TEXTO].rstrip() + f" … [recortada aquí; texto completo: .context/directivas.md línea {u['n']}]"
+        bloque = f"• L{u['n']} · {u['parent']}\n{t}"
+        if total + len(bloque) > CAP_ACTUALIZADAS:
+            partes.append(f"• L{u['n']} · {u['titulo']} (actualizada; léela en .context/directivas.md línea {u['n']})")
+        else:
+            partes.append(bloque)
+            total += len(bloque)
+    return "\n".join(partes)
+
+
 def hook():
     try:
         datos = json.load(sys.stdin)
@@ -347,27 +443,41 @@ def hook():
     if mu:
         mdocs, mdf, mavg, mtrigs = indice(mu, True)
         msel = seleccionar_mem(puntuar(prompt, mu, mdocs, mdf, mavg, mtrigs, siglas=True, bono_slug=BONO_SLUG_MEM), prompt)
-    if not sel and not msel:
-        return
     os.makedirs(ESTADO_DIR, mode=0o700, exist_ok=True)
     ruta = os.path.join(ESTADO_DIR, sid + ".json")
     try:
         with open(ruta) as f:
             dato = json.load(f)
         vistas, total, gastados = (set(dato), 0, 0) if isinstance(dato, list) else (set(dato.get("v", [])), int(dato.get("c", 0)), int(dato.get("t", 0)))
+        h = None if isinstance(dato, list) else dato.get("h")
     except Exception:
-        vistas, total, gastados = set(), 0, 0
-    if total >= CAP_TOTAL_SESION:
+        vistas, total, gastados, h = set(), 0, 0, None
+    nueva_h = h is None
+    if nueva_h:
+        h = huellas_iniciales(datos, vistas, unidades)
+    aviso = actualizadas_de_sesion(unidades, h)
+    if (not sel and not msel) or total >= CAP_TOTAL_SESION:
+        sel, msel = [], []
+    if not sel and not msel and not aviso:
+        if nueva_h:
+            with open(ruta, "w") as f:
+                json.dump({"v": list(vistas), "c": total, "t": gastados, "h": h}, f)
         return
     solo = gastados >= CAP_SESION
     texto, nuevas = formato(sel, vistas, solo) if sel else ("", [])
     tm, nm = formato_mem(msel, vistas, solo)
     if tm:
         texto = (texto + "\n\n" + tm) if texto else tm
+    if aviso:
+        texto = (aviso + "\n\n" + texto) if texto else aviso
+    por_n = {u["n"]: u for u in unidades}
+    for n in nuevas:
+        if n in por_n:
+            h[clave(por_n[n])] = huella(por_n[n])
     nuevas = nuevas + nm
     vistas.update(nuevas)
     with open(ruta, "w") as f:
-        json.dump({"v": list(vistas), "c": total + len(texto), "t": gastados + (len(texto) if nuevas else 0)}, f)
+        json.dump({"v": list(vistas), "c": total + len(texto), "t": gastados + (len(texto) if nuevas else 0), "h": h}, f)
     for fn in os.listdir(ESTADO_DIR):
         p = os.path.join(ESTADO_DIR, fn)
         if time.time() - os.path.getmtime(p) > 7 * 86400:

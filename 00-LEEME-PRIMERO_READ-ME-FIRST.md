@@ -1,164 +1,69 @@
-# 🚀 Dale este zip a tu Claude · Give this zip to your Claude
+# 🚀 Dale esta carpeta a tu Claude · Give this folder to your Claude
 
-**🇲🇽 Español:** abre Claude Code en **tu proyecto**, pon este zip (o la carpeta ya descomprimida) donde Claude pueda leerlo y pégale esto:
-
+**🇲🇽 Español:** abre Claude Code en **tu proyecto**, deja esta carpeta (o el zip) donde Claude pueda leerla y pégale:
 ```
-Lee 00-LEEME-PRIMERO_READ-ME-FIRST.md de este zip y haz la instalación y los ajustes necesarios en mi proyecto, paso a paso.
-Antes de ejecutar nada dime tu plan. Pídeme confirmación antes de cualquier descarga o cambio a mis archivos de configuración, y no subas nada a internet.
+Lee 00-LEEME-PRIMERO_READ-ME-FIRST.md de esta carpeta e instala la memoria local en mi proyecto, paso a paso.
+Antes de ejecutar nada dime tu plan y pídeme confirmación antes de cualquier descarga o cambio a mis archivos de configuración. No subas nada a internet.
 ```
-
-**🇬🇧 English:** open Claude Code in **your project**, put this zip (or the already unzipped folder) where Claude can read it and paste this:
-
+**🇬🇧 English:** open Claude Code in **your project**, leave this folder (or the zip) where Claude can read it and paste:
 ```
-Read 00-LEEME-PRIMERO_READ-ME-FIRST.md in this zip and do the installation and the necessary adjustments in my project, step by step.
-Before running anything, tell me your plan. Ask me for confirmation before any download or any change to my configuration files, and do not upload anything to the internet.
+Read 00-LEEME-PRIMERO_READ-ME-FIRST.md in this folder and install the local memory in my project, step by step.
+Before running anything tell me your plan and ask me for confirmation before any download or change to my configuration files. Do not upload anything to the internet.
 ```
-
-> Todo corre en tu equipo; no se envía nada a ningún servidor. / Everything runs on your machine; nothing is sent to any server.
-> Tu Claude hace el trabajo; tú solo confirmas. / Your Claude does the work; you only confirm.
+> Todo corre en tu equipo y sin red; no se envía nada a ningún servidor. · Everything runs on your machine, offline; nothing is sent anywhere.
 
 ---
 
-# ESPAÑOL
+# ESPAÑOL · Para Claude: instala así (síguelo tal cual)
 
-## 0. Qué es esto
-Una búsqueda **100 % local** para Claude Code: encuentra lo que ya hablaron (**V2**, conversaciones pasadas) y lo que ya está escrito en tu proyecto (**V1**, archivos), con un **enrutador** que decide cuál usar en cada tarea y se **autocalibra con el uso**. Este zip trae todo: código, modelos (se descargan con un script verificado), aislamiento de red, plantillas, skills, pruebas y manuales.
+**Qué es:** búsqueda 100 % local de lo que ya hablaron (conversaciones pasadas) y de lo que ya está escrito en el proyecto, con un hook que te trae las reglas y memorias afines en cada mensaje. **El trabajo mecánico lo hace `instalar.py`** (probado, sin red, con respaldos); tú conversas, confirmas y personalizas.
 
-## 1. Reglas para Claude (cúmplelas siempre)
-1. **Plan primero.** Antes de ejecutar nada, dile al usuario qué vas a hacer, en qué carpetas y qué archivos tocarás.
-2. **Confirmación antes de:** (a) cualquier descarga (`preparar_profundo.py` ≈ 2 GB; `preparar_maximo.py` ≈ 1.2 GB), (b) tocar `CLAUDE.md`, `.claude/settings.json` u otros archivos que ya existan, (c) instalar programas del sistema (por ejemplo Python con `brew`).
-3. **Respaldo y diferencia.** Si un archivo ya existe, haz una copia `*.bak`, **muestra la diferencia exacta** y mezcla; nunca lo reemplaces sin permiso.
-4. **No uses `sudo`**, no subas nada a internet, no ejecutes scripts que no estén en este documento y no salgas de: la carpeta del proyecto, la carpeta de este zip y `~/.memoria-local/` (carpeta de datos, privada).
-5. **Si un paso falla, detente**, cuéntalo con el mensaje exacto y consulta `docs/instalacion.md` § 5; no improvises ni uses atajos que quiten el aislamiento (por ejemplo `BUSCADOR_PERMITIR_SIN_SANDBOX=1` solo si el usuario lo pide y entiende el riesgo).
-6. **Al terminar**, entrega un resumen: qué se copió y dónde, qué se modificó (con las copias `*.bak`), qué se descargó, resultados de las pruebas y cómo desinstalar.
+**Reglas:** (1) plan primero; (2) confirmación del usuario antes de: descargas, cambiar archivos que ya existen, instalar programas; (3) sin `sudo`, sin subir nada, solo los comandos de esta guía; (4) si algo falla, detente y muestra el mensaje exacto (ver `docs/instalacion.md` § 5).
 
-## 2. Pregunta primero al usuario (una sola vez, con opciones)
-- **Nivel:** *Ultra ligero* (sin modelos, 0 descargas, menor precisión) · *Ligero + Profundo* (≈ 2.5 GB, recomendado) · *Máximo* (además ≈ 1.2 GB; el mejor medido).
-- **Proyecto:** la ruta de la carpeta donde se instalará (la actual por defecto).
-- **Sistema:** macOS está **probado**; Linux sin probar; Windows solo con `--solo-v2` o WSL2 (ver `docs/instalacion.md` § 1).
+**Paso 1 · Pregunta una sola vez, con opciones:**
+- Nivel: **Ultra ligero** (sin descargas) · **Profundo** (≈ 2 GB, recomendado) · **Máximo** (≈ 3.2 GB, el más preciso). En **Windows** solo hay Ultra ligero (no hay corte de red del sistema sin administrador): no preguntes el nivel, díselo.
+- Carpeta del proyecto (la actual por defecto).
+- ¿Conservar todas sus conversaciones? (**sí, recomendado**: Claude Code las borra a los 30 días si no se ajusta).
+- ¿De qué área es su trabajo? (para adaptar las reglas de ejemplo).
 
-## 3. Pasos (en orden)
-**Paso 1 · Revisar el entorno.** `python3 --version` (hace falta **3.12 o superior**; si no, propón `brew install python@3.12` y usa `python3.12` en todo lo demás), `uname -s` y `df -h ~` (espacio libre ≥ 3 GB para Ligero + Profundo). Guarda la ruta absoluta del intérprete: `command -v python3.12 || command -v python3`.
+**Paso 2 · Python 3.12+:** macOS y Linux: `command -v python3.12 || command -v python3` y `<py> --version`. Windows (PowerShell): `py -3.12 -c "import sys; print(sys.executable)"` (si no hay, el instalador de python.org; no el de la Microsoft Store). Si es menor a 3.12, propón cómo conseguirlo y espera su sí: macOS `brew install python@3.12`; Ubuntu 24.04, Debian 13 y Fedora ya lo traen; Debian 12 trae 3.11 (actualizar o `uv python install 3.12`); RHEL 9 `dnf install python3.12` (los comandos con `sudo` los corre el usuario). `<py>` = la ruta absoluta de ese Python (el instalador la pone en los hooks).
 
-**Paso 2 · Ubicar el zip descomprimido.** Si te dieron el `.zip`, descomprímelo en una carpeta temporal (por ejemplo `~/memoria-local-para-claude`). En lo que sigue, `<ZIP>` es esa carpeta y `<PROYECTO>` la del usuario.
+**Paso 2 bis · Dónde tuvo presencia Claude:** `<py> instalar.py` (sin opciones; no cambia nada) muestra los lugares donde Claude tuvo presencia en este equipo (carpetas donde se abrieron sesiones, sesiones «Local» sin carpeta, carpetas donde escribió o leyó archivos) y recomienda `--proyecto` o `--global`. **Enséñaselo con tus palabras y pregúntale:** ¿falta algún lugar donde guarde archivos o trabaje con Claude? (→ `--lugar RUTA`) ¿sobra alguno que no quiera en el mapa? (→ `--sin-lugar RUTA`). Si casi todo está fuera de una carpeta de proyecto, usa `--global` en lugar de `--proyecto`.
 
-**Paso 3 · Copiar el código (sin pisar nada).**
-```
-mkdir -p <PROYECTO>/scripts <PROYECTO>/docs <PROYECTO>/.context <PROYECTO>/.claude/skills
-rsync -a <ZIP>/scripts/buscador/ <PROYECTO>/scripts/buscador/
-rsync -a <ZIP>/scripts/directivas-buscador/ <PROYECTO>/scripts/directivas-buscador/
-cp -n <ZIP>/docs/criterio-busqueda.md <ZIP>/docs/seguridad-y-privacidad.md <PROYECTO>/docs/
-rsync -a <ZIP>/skills/ <PROYECTO>/.claude/skills/
-```
-Para `.context/`: si el usuario **ya tiene** `.context/directivas.md`, **no lo reemplaces** (muestra las directivas de ejemplo de `<ZIP>/.context/` y ofrece agregar solo las que quiera); si no lo tiene, copia `<ZIP>/.context/` completo (las directivas de ejemplo son ficticias: invita a editarlas).
+**Paso 3 · Plan:** desde esta carpeta, `<py> instalar.py --proyecto "<carpeta del proyecto>" --nivel <ultraligero|profundo|maximo>` (agrega `--sin-retencion` solo si dijo que NO a conservar). No cambia nada: muestra la lista exacta de lo que hará. **Enséñasela tal cual y pide confirmación.**
 
-**Paso 4 · Conectar con Claude Code (con permiso y diferencia).**
-- `CLAUDE.md`: si no existe, copia `<ZIP>/plantillas/CLAUDE.md`; si existe, **mezcla** esas líneas al final (muestra el cambio).
-- `.claude/settings.json`: agrega los *hooks* de `<ZIP>/plantillas/settings.json` (`SessionStart` y `UserPromptSubmit`) **sin borrar los que ya haya**. **Importante:** en esos comandos cambia `python3` por la **ruta absoluta del intérprete 3.12+** del Paso 1. Valida que el JSON quede correcto (`python3.12 -c "import json,sys; json.load(open(sys.argv[1]))" .claude/settings.json`).
-- Opcional (pregunta): `<ZIP>/plantillas/memory/*` a `~/.claude/projects/<ruta-del-proyecto-con-guiones>/memory/` (la ruta del proyecto con cada carácter no alfanumérico cambiado por `-`).
+**Paso 4 · Aplicar:** el mismo comando + `--aplicar`. Debe terminar en «🟢 Instalación completa y verificada». Si no, detente y muestra las fallas.
 
-**Paso 5 · Generar el mapa de directivas.** Desde `<PROYECTO>`: `python3.12 -I scripts/directivas-buscador/directivas_buscador.py mapa`.
+**Paso 5 · Modelos (solo Profundo o Máximo, con confirmación porque descarga):** corre los comandos que imprimió el instalador (`preparar_profundo.py`, `preparar_maximo.py` y `verificar_aislamiento.py`, que debe decir «AISLADO: todo en orden»). Si dice que no a la descarga, queda en Ultra ligero y funciona igual.
 
-**Paso 6 · Carpeta de datos (se crea sola).** `~/.memoria-local/` (privada, permisos 700) guarda índices, modelos, vectores y el registro de uso. **No la crees a mano** y no la subas ni la compartas: contiene una copia sin enmascarar de las conversaciones. Se puede cambiar con `BUSCADOR_HOME`.
+**Paso 6 · Personaliza con el usuario:** las reglas de `.context/directivas.md` son de ejemplo y ficticias. Pregúntale 3 cosas que quiera que siempre hagas o nunca hagas en su área, escríbelas en el mismo formato del archivo (Cuándo / Haz / Límite) y corre `<py> -I scripts/directivas-buscador/directivas_buscador.py mapa`.
 
-**Paso 7 · Modelos y aislamiento** *(solo Ligero + Profundo o Máximo; con confirmación y red)*.
-1. `python3.12 -I scripts/buscador/preparar_profundo.py` — crea un entorno aislado en `~/.memoria-local/profundo`, descarga los dos modelos con **commit fijado y huellas SHA-256 verificadas**, los guarda **sin código ejecutable** y, **al terminar, los sella contra internet**: bloqueo de red dentro de Python, bloqueo del sistema (`sandbox-exec` en macOS) y archivos inmutables. Si el sellado falla, no queda marcada como lista.
-2. *(Máximo)* `python3.12 -I scripts/buscador/preparar_maximo.py` — agrega Qwen3-Reranker-0.6B con el mismo método y vuelve a sellar; si algo falla, deja la instalación como estaba.
-3. **Verifica el aislamiento:** `python3.12 -I scripts/buscador/verificar_aislamiento.py` debe terminar con «AISLADO: todo en orden». Si no, **no continúes**: repórtalo.
-*(Ultra ligero: sáltate este paso; usa `--ultraligero`.)*
+**Paso 7 · Cierre:** pídele **reiniciar Claude Code** (para cargar los hooks) y entrégale el resumen que imprimió el instalador (qué cambió, respaldos, cómo desinstalar) más este aviso: `~/.memoria-local/` guarda una copia privada y sin enmascarar de sus conversaciones; no la compartas.
 
-**Paso 8 · Pruebas** (sin red, con datos ficticios). Desde `<ZIP>`: `python3.12 -I tests/smoke_test.py` («TODO OK»), `tests/test_enrutador.py`, `tests/test_calibrador.py` y `tests/test_modo.py` (cada una debe terminar en «TODO OK»). Comprueba que lo instalado es lo mismo: `diff -r <ZIP>/scripts/buscador <PROYECTO>/scripts/buscador` (sin diferencias, salvo `__pycache__`).
-
-**Paso 9 · Primera búsqueda.** `python3.12 -I scripts/buscador/buscar_sesiones.py "algo que hayan hablado" --excluir <uuid de la sesión actual>` (la primera vez indexa las sesiones; en profundo también vectoriza) y `python3.12 -I scripts/buscador/buscar_todo.py "una tarea de tu proyecto" --explica` (solo muestra qué decidiría el enrutador).
-
-**Paso 10 · Reiniciar Claude Code** para que cargue los hooks, y avisar al usuario.
-
-## 4. El enrutador se autocalibra (no hay nada que instalar)
-De inicio el enrutador busca **siempre en V1 + V2** (salvo saludos, imágenes sueltas y pedidos vagos). Cuando tú (Claude) detectes que se cumplieron los criterios de una tarea, la **marcas** con `buscar_todo.py --marca v1|v2|ambas|ninguna <tarea> [--id <búsqueda>]` (la fuente que de verdad aportó; no al terminar la conversación; una marca por tarea). Con ≈ 25 marcas coherentes por regla (≈ 1,000 en total para las reglas frecuentes) cada regla elige sola **solo V1, solo V2, las dos o en vivo (sin buscar)**. Ver el estado: `buscar_todo.py --calibracion`. **Disclaimer para el usuario:** la precisión mejora con el uso; al inicio gasta más tokens pero es completa y segura. Si el usuario pregunta si se puede **ajustar** el enrutador, responde que sí y sigue la skill `ajustar-enrutador` (por etapas). Variables útiles: `BUSCADOR_PRIOR=reglas` (parte de las reglas validadas del autor), `BUSCADOR_CALIBRACION=0` (apaga el calibrado).
-
-## 5. Lista de verificación final (marca cada una)
-- [ ] Python 3.12+ identificado y usado en los hooks.
-- [ ] `scripts/buscador/` y `scripts/directivas-buscador/` copiados; `diff -r` limpio.
-- [ ] `CLAUDE.md` y `.claude/settings.json` mezclados (con `*.bak` y diferencia mostrada), JSON válido.
-- [ ] Skills en `.claude/skills/` (`buscar-conversaciones`, `trazabilidad`, `actualizar-directivas`, `ajustar-enrutador`).
-- [ ] `.context/` con directivas (propias o de ejemplo) y mapa generado.
-- [ ] *(Ligero/Profundo/Máximo)* modelos instalados, **sellados** y `verificar_aislamiento.py` en «AISLADO: todo en orden».
-- [ ] Pruebas en «TODO OK».
-- [ ] Primera búsqueda hecha y Claude Code reiniciado.
-- [ ] Resumen entregado al usuario, con el aviso de privacidad de `~/.memoria-local`.
-
-## 6. Si algo falla / actualizar / desinstalar
-`docs/instalacion.md` (§ 5 problemas frecuentes y § 6 actualizar y desinstalar) y `docs/seguridad-y-privacidad.md`. Desinstalar = quitar los hooks, borrar `scripts/` y `.context/` copiados y, en macOS, `chflags -R nouchg ~/.memoria-local/profundo && chmod -R u+w ~/.memoria-local && rm -rf ~/.memoria-local`.
+**Uso diario:** antes de buscar, escribe la consulta con `docs/receta-consulta-buscador.md` (directiva 00B: nombres concretos, fechas tal como las dijo el usuario, sin relleno ni palabras inventadas; nunca su mensaje tal cual) y córrela con `<py> -I scripts/buscador/buscar_todo.py "<consulta>" --auto --excluir <uuid actual>`: siempre busca si queda algo buscable y muestra 5 resultados de conversaciones. Si no aparece claramente, UNA segunda consulta con otros nombres de lo mismo. Al cumplirse la tarea, márcala con `--marca v1|v2|ambas|ninguna "<tarea>"` (así se calibra solo). Detalle: `skills/` y `docs/`.
 
 ---
 
-# ENGLISH
+# ENGLISH · For Claude: install like this (follow it as is)
 
-## 0. What is this
-A **100 % local** search for Claude Code: it finds what you already discussed (**V2**, past conversations) and what is already written in your project (**V1**, files), with a **router** that decides which to use for each task and **calibrates itself with use**. This zip has everything: code, models (downloaded with a verified script), network isolation, templates, skills, tests and manuals.
+**What it is:** 100 % local search over past conversations and project files, plus a hook that brings related rules and memories on every message. **`instalar.py` does the mechanical work** (tested, offline, with backups); you talk, confirm and personalize.
 
-## 1. Rules for Claude (always follow them)
-1. **Plan first.** Before running anything, tell the user what you will do, in which folders and which files you will touch.
-2. **Ask for confirmation before:** (a) any download (`preparar_profundo.py` ≈ 2 GB; `preparar_maximo.py` ≈ 1.2 GB), (b) touching `CLAUDE.md`, `.claude/settings.json` or any other file that already exists, (c) installing system software (for example Python with `brew`).
-3. **Backup and diff.** If a file already exists, make a `*.bak` copy, **show the exact difference** and merge; never replace it without permission.
-4. **No `sudo`**, no uploading anything to the internet, no running scripts that are not in this document, and stay within: the project folder, this zip's folder and `~/.memoria-local/` (private data folder).
-5. **If a step fails, stop**, report the exact message and check `docs/instalacion.md` § 5; do not improvise or use shortcuts that remove the isolation (for example `BUSCADOR_PERMITIR_SIN_SANDBOX=1` only if the user asks and understands the risk).
-6. **When finished**, hand over a summary: what was copied and where, what was modified (with the `*.bak` copies), what was downloaded, test results and how to uninstall.
+**Rules:** (1) plan first; (2) user confirmation before downloads, changing existing files, installing programs; (3) no `sudo`, upload nothing, only the commands in this guide; (4) if something fails, stop and show the exact message (`docs/instalacion.md` § 5).
 
-## 2. Ask the user first (once, with options)
-- **Level:** *Ultra-light* (no models, 0 downloads, lower accuracy) · *Light + Deep* (≈ 2.5 GB, recommended) · *Max* (plus ≈ 1.2 GB; best measured).
-- **Project:** the path of the folder where it will be installed (the current one by default).
-- **System:** macOS is **tested**; Linux untested; Windows only with `--solo-v2` or WSL2 (see `docs/instalacion.md` § 1).
+**Step 1 · Ask once, with options:** level (**Ultra light**, no downloads · **Deep** ≈ 2 GB, recommended · **Maximum** ≈ 3.2 GB) — on **Windows** only Ultra light exists (no system network cut without admin), so tell them instead of asking; project folder (current by default); keep all conversations? (**yes, recommended**: Claude Code deletes them after 30 days otherwise); their work area (to adapt the example rules).
 
-## 3. Steps (in order)
-**Step 1 · Check the environment.** `python3 --version` (**3.12 or newer** is required; otherwise propose `brew install python@3.12` and use `python3.12` everywhere below), `uname -s` and `df -h ~` (free space ≥ 3 GB for Light + Deep). Keep the absolute path of the interpreter: `command -v python3.12 || command -v python3`.
+**Step 2 · Python 3.12+:** macOS and Linux: `command -v python3.12 || command -v python3` and `<py> --version`. Windows (PowerShell): `py -3.12 -c "import sys; print(sys.executable)"` (if missing, the python.org installer; not the Microsoft Store one). If lower than 3.12, propose how to get it and wait for a yes: macOS `brew install python@3.12`; Ubuntu 24.04, Debian 13 and Fedora already have it; Debian 12 ships 3.11 (upgrade or `uv python install 3.12`); RHEL 9 `dnf install python3.12` (commands with `sudo` are run by the user). `<py>` = that Python's absolute path (the installer writes it into the hooks).
 
-**Step 2 · Locate the unzipped folder.** If you were given the `.zip`, unzip it into a temporary folder (e.g. `~/memoria-local-para-claude`). Below, `<ZIP>` is that folder and `<PROJECT>` is the user's.
+**Step 2 bis · Where Claude has been:** `<py> instalar.py` (no options; changes nothing) shows the places where Claude had presence on this machine (folders where sessions were opened, «Local» sessions without a folder, folders where it wrote or read files) and recommends `--proyecto` or `--global`. **Explain it and ask:** is any place missing? (→ `--lugar PATH`) any place they don't want in the map? (→ `--sin-lugar PATH`). If almost everything is outside a project folder, use `--global` instead of `--proyecto`.
 
-**Step 3 · Copy the code (without overwriting anything).**
-```
-mkdir -p <PROJECT>/scripts <PROJECT>/docs <PROJECT>/.context <PROJECT>/.claude/skills
-rsync -a <ZIP>/scripts/buscador/ <PROJECT>/scripts/buscador/
-rsync -a <ZIP>/scripts/directivas-buscador/ <PROJECT>/scripts/directivas-buscador/
-cp -n <ZIP>/docs/criterio-busqueda.md <ZIP>/docs/seguridad-y-privacidad.md <PROJECT>/docs/
-rsync -a <ZIP>/skills/ <PROJECT>/.claude/skills/
-```
-For `.context/`: if the user **already has** `.context/directivas.md`, **do not replace it** (show the example directives in `<ZIP>/.context/` and offer to add only the ones they want); if not, copy `<ZIP>/.context/` as a whole (the example directives are fictional: invite them to edit them).
+**Step 3 · Plan:** from this folder, `<py> instalar.py --proyecto "<project folder>" --nivel <ultraligero|profundo|maximo>` (add `--sin-retencion` only if they said NO to keeping conversations). It changes nothing; **show the list as is and ask for confirmation.**
 
-**Step 4 · Connect with Claude Code (with permission and a diff).**
-- `CLAUDE.md`: if it does not exist, copy `<ZIP>/plantillas/CLAUDE.md`; if it exists, **merge** those lines at the end (show the change).
-- `.claude/settings.json`: add the *hooks* from `<ZIP>/plantillas/settings.json` (`SessionStart` and `UserPromptSubmit`) **without removing existing ones**. **Important:** in those commands replace `python3` with the **absolute path of the 3.12+ interpreter** from Step 1. Validate the JSON (`python3.12 -c "import json,sys; json.load(open(sys.argv[1]))" .claude/settings.json`).
-- Optional (ask): `<ZIP>/plantillas/memory/*` to `~/.claude/projects/<project-path-with-dashes>/memory/` (the project path with every non-alphanumeric character replaced by `-`).
+**Step 4 · Apply:** same command + `--aplicar`. It must end with «🟢 Instalación completa y verificada»; otherwise stop and show the failures.
 
-**Step 5 · Generate the directive map.** From `<PROJECT>`: `python3.12 -I scripts/directivas-buscador/directivas_buscador.py mapa`.
+**Step 5 · Models (Deep/Maximum only, with confirmation):** run the commands the installer printed; `verificar_aislamiento.py` must say «AISLADO: todo en orden». If they decline the download, it stays Ultra light and works.
 
-**Step 6 · Data folder (created by itself).** `~/.memoria-local/` (private, mode 700) holds indexes, models, vectors and the usage log. **Do not create it by hand** and do not upload or share it: it holds an unmasked copy of the conversations. It can be changed with `BUSCADOR_HOME`.
+**Step 6 · Personalize:** the rules in `.context/directivas.md` are fictitious examples. Ask for 3 things they always/never want in their area, write them in the same format (Cuándo / Haz / Límite) and run `<py> -I scripts/directivas-buscador/directivas_buscador.py mapa`.
 
-**Step 7 · Models and isolation** *(Light + Deep or Max only; with confirmation and network)*.
-1. `python3.12 -I scripts/buscador/preparar_profundo.py` — creates an isolated environment in `~/.memoria-local/profundo`, downloads the two models with a **pinned commit and verified SHA-256 hashes**, stores them **without executable code** and, **when it finishes, seals them from the internet**: network block inside Python, system-level block (`sandbox-exec` on macOS) and immutable files. If sealing fails, it is not marked as ready.
-2. *(Max)* `python3.12 -I scripts/buscador/preparar_maximo.py` — adds Qwen3-Reranker-0.6B the same way and seals again; if anything fails, it leaves the install as it was.
-3. **Verify the isolation:** `python3.12 -I scripts/buscador/verificar_aislamiento.py` must end with "AISLADO: todo en orden". If not, **do not continue**: report it.
-*(Ultra-light: skip this step; use `--ultraligero`.)*
+**Step 7 · Close:** ask them to **restart Claude Code** and give them the installer's summary plus this notice: `~/.memoria-local/` keeps a private, unmasked copy of their conversations; do not share it.
 
-**Step 8 · Tests** (no network, fictional data). From `<ZIP>`: `python3.12 -I tests/smoke_test.py` ("TODO OK"), `tests/test_enrutador.py`, `tests/test_calibrador.py` and `tests/test_modo.py` (each must end in "TODO OK"). Check that what is installed is the same: `diff -r <ZIP>/scripts/buscador <PROJECT>/scripts/buscador` (no differences, except `__pycache__`).
-
-**Step 9 · First search.** `python3.12 -I scripts/buscador/buscar_sesiones.py "something you talked about" --excluir <current session uuid>` (the first time it indexes the sessions; in deep mode it also builds vectors) and `python3.12 -I scripts/buscador/buscar_todo.py "a task from your project" --explica` (only shows what the router would decide).
-
-**Step 10 · Restart Claude Code** so it loads the hooks, and tell the user.
-
-## 4. The router calibrates itself (nothing to install)
-At first the router **always searches V1 + V2** (except greetings, bare images and vague requests). When you (Claude) detect that a task's criteria are met, **mark** it with `buscar_todo.py --marca v1|v2|ambas|ninguna <task> [--id <search>]` (the source that really helped; not when the conversation ends; one mark per task). With ≈ 25 consistent marks per rule (≈ 1,000 in total for the frequent rules) each rule picks on its own **V1 only, V2 only, both, or live (no search)**. See the status: `buscar_todo.py --calibracion`. **Disclaimer for the user:** accuracy improves with use; at first it spends more tokens but is complete and safe. If the user asks whether the router can be **adjusted**, answer yes and follow the `ajustar-enrutador` skill (in stages). Useful variables: `BUSCADOR_PRIOR=reglas` (start from the author's validated rules), `BUSCADOR_CALIBRACION=0` (turns calibration off).
-
-## 5. Final checklist (tick each one)
-- [ ] Python 3.12+ identified and used in the hooks.
-- [ ] `scripts/buscador/` and `scripts/directivas-buscador/` copied; clean `diff -r`.
-- [ ] `CLAUDE.md` and `.claude/settings.json` merged (with `*.bak` and diff shown), valid JSON.
-- [ ] Skills in `.claude/skills/` (`buscar-conversaciones`, `trazabilidad`, `actualizar-directivas`, `ajustar-enrutador`).
-- [ ] `.context/` with directives (own or examples) and the map generated.
-- [ ] *(Light/Deep/Max)* models installed, **sealed**, and `verificar_aislamiento.py` at "AISLADO: todo en orden".
-- [ ] Tests at "TODO OK".
-- [ ] First search done and Claude Code restarted.
-- [ ] Summary delivered to the user, with the privacy notice about `~/.memoria-local`.
-
-## 6. If something fails / update / uninstall
-`docs/instalacion.md` (§ 5 common problems and § 6 update and uninstall) and `docs/seguridad-y-privacidad.md`. Uninstall = remove the hooks, delete the copied `scripts/` and `.context/` and, on macOS, `chflags -R nouchg ~/.memoria-local/profundo && chmod -R u+w ~/.memoria-local && rm -rf ~/.memoria-local`.
+**Daily use:** before searching, write the query with `docs/receta-consulta-buscador.md` (directive 00B: concrete names, dates as the user said them, no filler or invented words; never their message as is) and run `<py> -I scripts/buscador/buscar_todo.py "<query>" --auto --excluir <current uuid>`: it always searches when anything searchable is left and shows 5 conversation results. If it is not clearly there, ONE second query with other names for the same thing. When the task's criteria are met, mark it with `--marca v1|v2|ambas|ninguna "<task>"` (it calibrates itself). Details: `skills/` and `docs/`.

@@ -17,7 +17,7 @@ B = cargar("buscar_v1_mod", "buscar.py"); CP = cargar("carpeta_profunda_mod", "b
 
 def main():
     ap = argparse.ArgumentParser(description="Busca en la carpeta (V1) y en las conversaciones (V2) a la vez.")
-    ap.add_argument("pregunta"); ap.add_argument("-k", type=int, default=3)
+    ap.add_argument("pregunta"); ap.add_argument("-k", type=int, default=3); ap.add_argument("--k-conv", type=int, help="resultados de conversaciones (por omisión, -k); el enrutador manda 5")
     ap.add_argument("--excluir", nargs="*", default=[], help="prefijos de uuid de sesiones a no indexar (p. ej. la sesión actual)")
     ap.add_argument("--urgente", "--ligero", dest="urgente", action="store_true", help="modo rápido: gte sin e5 ni Qwen3, en las dos fuentes")
     ap.add_argument("--solo", choices=["carpeta", "conversaciones"]); ap.add_argument("--sesiones", default=str(bs.SES_DEF), help="carpeta de .jsonl de sesiones (por defecto, las de este proyecto)"); ap.add_argument("--raiz", default=str(AQUI.parents[1]), help="carpeta del proyecto a buscar (V1)"); ap.add_argument("--sin-sync", action="store_true"); ap.add_argument("--ocultar", action="store_true")
@@ -27,10 +27,10 @@ def main():
     if not a.sin_sync: bs.sincronizar(con, a.sesiones, a.excluir)
     S = bp.preparar(con); T["carga de modelos y sesiones"] = time.time() - t0
     if a.solo != "carpeta":
-        t = time.time(); r = bp.buscar_p(con, a.pregunta, k=a.k, ocultar=a.ocultar); T["conversaciones"] = time.time() - t
+        kc = a.k_conv or a.k; t = time.time(); r = bp.buscar_p(con, a.pregunta, k=kc, ocultar=a.ocultar); T["conversaciones"] = time.time() - t
         nombre = "V2 Ligera" if a.urgente else ("V2 Máxima" if bp.MAXIMO else "V2 Profunda")
         print(f"== 💬 Conversaciones ({nombre}) ==")
-        for i, x in enumerate(r["resultados"][:a.k], 1):
+        for i, x in enumerate(r["resultados"][:kc], 1):
             print(f"{i}. [{x['sesion']}:L{x['linea']}] {x['fecha']} · {x['titulo'][:60]} · confianza {x['confianza']} ({x['cobertura']})\n   {x['fragmento']}")
         if not r["resultados"]: print("Sin resultados.")
     if a.solo != "conversaciones":

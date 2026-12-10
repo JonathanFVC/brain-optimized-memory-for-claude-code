@@ -42,6 +42,75 @@ Se probó una «bolsa de raíces» (vectores de palabras iniciados con e5 más u
 - **Qwen3-Reranker-0.6B** ([informe técnico de Qwen3 Embedding y Reranker](https://arxiv.org/pdf/2506.05176)): reordenador basado en un modelo de lenguaje que acepta una instrucción de tarea; aquí se usa con la instrucción de fábrica (otras no mejoraron).
 - **Receta general para adaptar un modelo a un dominio chico** (resumen de la literatura, no verificada aquí): consultas del dominio, negativos duros de un buen recuperador, etiquetas de un cross-encoder y destilación (mejor listwise y junto con la pérdida contrastiva).
 
+## Receta de consulta: la consulta importa más que el modelo (2026-12-09)
+Prueba con 28 pedidos reales de un usuario, cada uno con la conversación pasada que de verdad lo resolvió, y viaje en el tiempo: solo cuenta lo que existía antes del pedido. Distintos modelos escribieron la consulta con lo que el asistente tenía a la vista: el mensaje, el mensaje anterior, los últimos turnos y la fecha. Se midió con el modo Máximo, contando en cuántos casos la conversación correcta queda entre los 5 primeros resultados (el máximo posible en esa prueba era 25).
+
+| Quién escribe la consulta | Top 5 de 28 |
+|---|---|
+| Nadie: las palabras del usuario tal cual | 18 |
+| Modelo grande, sin reglas | 24 |
+| Modelos chicos y medianos, sin reglas | 17 a 24 |
+| Modelos chicos y medianos con `docs/receta-consulta-buscador.md` y la segunda consulta de respaldo | 24 o 25 en todas las corridas |
+
+Lo que más pesó:
+1. **Una fecha en la consulta filtra.** Agregar la fecha de hoy bajó un modelo de 24 a 17.
+2. **Calcular «el lunes de la semana pasada» falla seguido.** Copiarlo tal cual funciona.
+3. **Inventar palabras para alargar la consulta hace perder el resultado.**
+4. **La segunda consulta, con otros nombres de lo mismo, estabiliza el resultado.** Con una sola consulta, el mismo modelo varió hasta 3 casos entre corridas.
+
+## Búsqueda automática con la consulta de la receta (2026-12-10)
+Mismos 28 pedidos reales, pero contando solo lo que **de verdad le llega al asistente** («acierto visible»): antes, el enrutador de `buscar_todo.py --auto` trataba la consulta reescrita como un mensaje crudo, descartaba las de 1 o 2 palabras y mostraba 2 o 3 conversaciones, aunque la correcta estuviera en el lugar 4 o 5. Ahora (`decidir_consulta`) siempre busca si queda algo buscable y muestra 5 conversaciones.
+
+| Quién escribe la consulta | Antes, 1 consulta | Antes, con la 2.ª | Ahora, 1 consulta | Ahora, con la 2.ª |
+|---|---|---|---|---|
+| Receta, modelos chicos y medianos (8 corridas, 224 búsquedas) | 73 % | 80 % | **83 %** | **88 %** |
+| El asistente en su momento, sin receta (16 casos) | 15 | 15 | **16** | **16** |
+| Palabras del usuario tal cual (28) | 17 | 17 | 18 | 18 |
+
+- El techo del modo Máximo en esa prueba es 83 % con una consulta: lo que falla ahora ya solo falla en el orden del modelo, no en el enrutador.
+- Las reglas para mensajes crudos (`--mensaje`) deciden igual que antes en 291 mensajes de prueba.
+- La carpeta sin `.venv` ni `venv`: igual en las 54 consultas de evaluación (MRR 0.825), un poco mejor en 34 casos reales (0.577 → 0.582) y más rápida (14 → 11 ms por consulta).
+- Costo: ≈ +270 tokens de salida por búsqueda.
+- Cifras de un solo usuario; mide con las tuyas.
+
+## Dónde tuvo presencia Claude: modo global y mapa de lugares (2026-12-09)
+Prueba con usuarios ficticios (HOME falso, sin red): 33 de 33. Un proyecto; varias carpetas (una borrada); solo sesiones «Local» sin carpeta (→ global); carpeta personal (→ global); `~/.config/claude` y `CLAUDE_CONFIG_DIR`; sin conversaciones; índice con varias fuentes que ya no borra las de otras carpetas; instalación global idempotente; mapa de lugares (fuera del proyecto, sin ocultas ni temporales, antiguos, crecimiento, revisión cada 6 h, ajustes del usuario, carpeta borrada). Recorrer 671 transcripciones reales (2.7 GB) toma ≈ 3 s la primera vez; después solo las nuevas.
+
+## Linux en contenedores y formato de Windows (2026-12-09)
+Cada distribución en su propio contenedor (1 GB de RAM, 2 CPU, uno a la vez), con un usuario normal, el paquete en `~/Descargas`, tres conversaciones ficticias y **sin red** durante las pruebas. Se instaló con la recomendación del propio descubrimiento y se buscó lo sembrado.
+
+| Distribución | Python | Descubre e instala | Busca | Pruebas | Bloqueo de red de sistema |
+|---|---|---|---|---|---|
+| Ubuntu 24.04 | 3.12.3 | sí (proyecto recomendado) | sí, 1.º lugar | 37/37 y 13/13 (la 11 se salta: no hay Python viejo) | **filtro seccomp**: 8/8 (unshare falla aquí) |
+| Debian 13 | 3.13.5 | sí | sí, 1.º lugar | 37/37 y 13/13 | filtro seccomp: 8/8 |
+| Fedora 45 | 3.15.2 | sí | sí, 1.º lugar | 37/37 y 13/13 | filtro seccomp: 8/8 |
+| Debian 12 | 3.11.2 | descubre; **se niega a instalar** y dice cómo conseguir 3.12 en Debian | — | (exigen 3.12) | filtro seccomp: 8/8 |
+| Linux donde `unshare -rn` sí funciona (escritorio normal; simulado) | 3.13.5 | — | — | — | **red vacía + filtro seccomp**: 8/8 |
+
+**Corte de red de raíz en Linux (`sin_red_linux.py`).** Un filtro seccomp del kernel, sin root ni paquetes, que funciona donde `unshare` y `bwrap` no (Ubuntu 24.04 con AppArmor, contenedores): el kernel rechaza todo socket (IPv4, IPv6, Unix, netlink, paquetes crudos), `io_uring`, `ptrace` y `pidfd_getfd` para el modelo y todos sus hijos; solo deja el par local `socketpair(AF_UNIX)`, que Python usa por dentro y no llega a ninguna red. Las 8 comprobaciones (`pruebas/probar_sin_red_linux_2026-12-09.py`), **con la red del contenedor conectada**: ningún socket ni DNS; un nieto (sh → python) hereda el corte (`NoNewPrivs 1`, `Seccomp 2`); otro filtro que todo lo permite no lo afloja; el socket de bajo nivel (`_socket`) también da EACCES; igual con el Python de un entorno virtual. Antes de usar cualquier aislante, el buscador exige que cada intento dé «sin permiso» (un equipo desconectado no cuenta como aislado); en macOS da «aislado» con `sandbox-exec` y «hay red» sin él.
+
+**Modelos de punta a punta en Ubuntu 24.04, con la red conectada** (contenedor de 1.8 GB): `preparar_profundo.py` pidió `python3.12-venv` con un mensaje claro, instaló torch solo CPU (`2.15.0+cpu`, sin bibliotecas de NVIDIA; el entorno ocupa 1.3 GB) y el blindaje comprobó que el corte bloquea la conexión de bajo nivel y que los dos modelos funcionan dentro; `verificar_aislamiento.py`: todo en orden. Búsqueda Ligero y Profundo: el resultado sembrado en 1.er lugar; el proceso del modelo, visto por el kernel, con `NoNewPrivs 1` y `Seccomp 2`; pico de memoria 1.0 GB (Ligero) y 1.45 GB (Profundo). El Máximo (Qwen3) no se probó en contenedor por memoria.
+
+**No probado:** x86_64 real (los números de llamadas al sistema son los de la tabla del kernel; esta Mac solo corre aarch64 y la emulación no sería representativa). Comprobarlo en un x86_64 toma un segundo: `python3 -I scripts/buscador/sin_red_linux.py --probar` debe decir `sin-red`. Windows se probó después en un equipo real (sección «Windows 11 real»).
+
+## Windows 11 real (2026-12-10)
+Windows 11 Pro para ARM (26H2), en una máquina virtual **sin red**, con el Python 3.15 oficial de python.org y `LongPathsEnabled=0` (el valor de fábrica). Un kit copia el paquete a Descargas, siembra tres conversaciones ficticias (acentos, ñ, espacios y una carpeta con ruta de 315 caracteres), instala con la recomendación del propio descubrimiento, corre los hooks como los corre Claude Code (sin consola), busca lo sembrado y corre las pruebas automáticas.
+
+- **Primera corrida: 7 de 16.** Tres errores propios de Windows, ya corregidos:
+  1. La ruta de Python (con `\`) se metía sin escapar en el JSON de los hooks: el instalador fallaba y, en cascada, los hooks, el mapa y las búsquedas.
+  2. Las conversaciones de carpetas con ruta de más de 260 caracteres se saltaban: ahora se leen con el prefijo `\\?\`.
+  3. Los lugares fuera del proyecto se guardaban con `/` y los demás con `\`: el mismo lugar no coincidía.
+- **Segunda corrida: 20 de 20.**
+  - Descubrimiento con acentos, ñ, espacios y la ruta de 315 caracteres.
+  - Instalación verificada sola.
+  - Los 4 hooks sin consola: salen con 0 y no ensucian el contexto; el de cada mensaje inyecta las directivas afines.
+  - Las 4 búsquedas encuentran lo sembrado en 1.er lugar, incluida la ruta larga.
+  - El mapa de lugares.
+  - El modo con modelos se niega a correr porque Windows no puede cortar la red sin administrador.
+  - Pruebas automáticas 37/37 y 13/13.
+- El aviso «este equipo tiene WSL» ahora solo sale si hay una distribución instalada (`wsl.exe` viene de fábrica en Windows 11).
+- **No probado:** Windows x64 nativo. El código es Python puro y usa las mismas funciones del sistema.
+
 ## Lecciones operativas
 - **Prueba sobre copias del índice y de los vectores.** Abrir el índice real en otro modo lo vació y borró los vectores; todo se regenera, pero la prueba salió en ceros.
 - **Prueba el hook con una sesión distinta por mensaje:** con una sola, el tope por sesión lo calla y parece roto.

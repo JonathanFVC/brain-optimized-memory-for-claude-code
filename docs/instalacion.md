@@ -20,10 +20,20 @@ Al terminar corre scripts/buscador/verificar_aislamiento.py y tests/smoke_test.p
 
 ## 1. Requisitos
 - **Claude Code** instalado y un proyecto donde ya hayas conversado (la búsqueda lee sus sesiones).
-- **Python 3.12 o superior.** Comprueba con `python3 --version`; en macOS el de sistema suele ser más viejo: instala uno nuevo (por ejemplo `brew install python@3.12`) y usa `python3.12` en lugar de `python3` en todos los comandos de este manual.
+- **Python 3.12 o superior** (3.13, 3.14 o 3.15 también sirven). Comprueba con `python3 --version`. Si el tuyo es más viejo, el instalador se niega y dice cómo conseguirlo en tu sistema: macOS `brew install python@3.12`; Ubuntu 24.04, Debian 13 y Fedora ya lo traen; Debian 12 trae 3.11 (actualiza a 13 o usa `uv python install 3.12`); RHEL 9 `dnf install python3.12`; Windows, el instalador de python.org (no el de la Microsoft Store). Usa ese Python en lugar de `python3` en todos los comandos de este manual.
 - **Disco:** unos 2.5 GB para los modelos del Ligero y del Profundo, más ≈ 1.2 GB si agregas el Máximo (Qwen3); el Ultra ligero no necesita nada.
 - **Red:** únicamente durante el paso 5 (instalar los modelos) y el 5b (agregar el Máximo). Después, los modelos quedan sin forma de conectarse.
-- **Sistema:** **macOS: probado** (el bloqueo de red del sistema usa `sandbox-exec`). **Linux: no probado** (usa `unshare` o `bwrap`). **Windows: no compatible tal cual**, porque no hay aislamiento de red del sistema para él y el buscador se niega a correr los modelos sin él: solo sirve el modo `--solo-v2`, o **WSL2** (Linux dentro de Windows, también sin probar). Forzar `BUSCADOR_PERMITIR_SIN_SANDBOX=1` quita la capa de sistema y es menos seguro. GPU Apple opcional (más rápido).
+- **Sistema:** **macOS: probado completo** (el bloqueo de red del sistema usa `sandbox-exec`). **Linux: probado en contenedores** Ubuntu 24.04, Debian 13 y Fedora 45 (descubrimiento, instalación, búsqueda Ultra ligero y todas las pruebas). El bloqueo de red del sistema es un **filtro seccomp del kernel** (`scripts/buscador/sin_red_linux.py`, sin root ni paquetes): el kernel rechaza cualquier socket para los modelos y todos sus hijos, y funciona también donde `unshare` y `bwrap` no (Ubuntu 24.04 con AppArmor, contenedores). El buscador comprueba en el equipo que cada intento dé «sin permiso» antes de correr los modelos. En Debian y Ubuntu, el entorno de los modelos pide el paquete `python3.12-venv` (el preparador lo dice). **Windows: probado en Windows 11 para ARM** (máquina virtual sin red, 20 de 20 pruebas: descubrimiento, instalación, hooks sin consola, búsqueda, también en rutas de más de 260 caracteres, y pruebas automáticas). Windows no tiene bloqueo de red del sistema sin permisos de administrador: los modelos se niegan a correr y queda el Ultra ligero. **WSL:** es otro equipo para estos fines; sus conversaciones viven dentro de la distribución, así que se instala aparte, desde dentro. Forzar `BUSCADOR_PERMITIR_SIN_SANDBOX=1` quita la capa de sistema y es menos seguro. GPU Apple opcional (más rápido).
+
+## 1 bis. Por sistema: macOS, Windows y Linux
+| | macOS | Windows | Linux |
+|---|---|---|---|
+| Python 3.12+ | `brew install python@3.12`; usa `python3.12` | instalador de python.org (no el de la Microsoft Store, que abre la tienda al teclear `python3`); usa `py -3.12` o la ruta completa de `python.exe` | Ubuntu 24.04, Debian 13 y Fedora ya traen 3.12 o más; Debian 12: actualiza a 13 o `uv python install 3.12`; RHEL 9: `dnf install python3.12` |
+| Dónde viven tus conversaciones | `~/.claude/projects` (CLI y sesiones «Local» de la app) | `%USERPROFILE%\.claude\projects`; la app de escritorio, en `%APPDATA%\Claude` o en la ruta MSIX `Packages\Claude_*` (el descubrimiento las busca solo) | `~/.claude/projects` |
+| Niveles | Ultra ligero, Ligero, Profundo y Máximo | **solo Ultra ligero** | los cuatro |
+| Corte de red de los modelos | `sandbox-exec` (del sistema) | no existe sin administrador: los modelos se niegan a correr | filtro seccomp del kernel (`scripts/buscador/sin_red_linux.py`), sin root ni paquetes |
+| Hooks | por la consola (`sh`) | sin consola (`command` + `args`) por `hook_seguro.py`, siempre salen con 0 y callados; requiere Claude Code 2.1.139 o superior (el instalador lo revisa) | por la consola (`sh`) |
+| A tener en cuenta | — | las rutas de más de 260 caracteres se leen con el prefijo `\\?\`; WSL es otro equipo: sus conversaciones viven en la distribución, instala desde dentro | Debian y Ubuntu piden `python3.12-venv` para los modelos (el preparador lo dice); torch solo CPU |
 
 ## 2. Qué instalar: tres niveles
 - **Ultra ligero (sin modelos):** copia `scripts/` y ya; usa `--ultraligero` (o `--solo-v2`). Rápido (≈ 0.1 s) pero de menor precisión.
@@ -31,6 +41,8 @@ Al terminar corre scripts/buscador/verificar_aislamiento.py y tests/smoke_test.p
 - **Máximo (el mejor medido, opcional):** además agrega Qwen3-Reranker (paso 5b, ≈ 1.2 GB). Es el modo por defecto cuando está instalado (≈ 7–12 s).
 
 ## 3. Pasos
+**Camino recomendado:** `instalar.py` hace estos pasos solo: sin opciones muestra el plan y con `--aplicar` lo ejecuta, corre las pruebas y se verifica (guía para tu Claude en `00-LEEME-PRIMERO_READ-ME-FIRST.md`). Lo de abajo es el camino a mano.
+
 1. **Obtén el repo:** `git clone https://github.com/JonathanFVC/brain-optimized-memory-for-claude-code.git`
 2. **Copia a tu proyecto** (en la carpeta de tu proyecto): `scripts/` → `scripts/`, `.context/` → `.context/`.
 3. **Claude Code:** copia `plantillas/CLAUDE.md` como `CLAUDE.md` (si ya tienes uno, **mezcla** el contenido, no lo reemplaces); mezcla `plantillas/settings.json` en `.claude/settings.json` (los hooks; cambia `python3` por la **ruta absoluta de tu Python 3.12+**); copia también `docs/criterio-busqueda.md` a tu `docs/`; copia `skills/*` a `.claude/skills/`; opcional: `plantillas/memory/*` a `~/.claude/projects/<tu-proyecto>/memory/` (la ruta del proyecto es su ruta con los caracteres no alfanuméricos cambiados por `-`).
@@ -54,6 +66,16 @@ No hay carpetas nuevas obligatorias: la búsqueda de la carpeta (V1) funciona so
 | `.context/buscador-alias.tsv` | Sinónimos propios opcionales: `término<TAB>equivalente` por línea | Opcional |
 La primera búsqueda con `buscar_todo.py` indexa tu carpeta y vectoriza sus trozos (≈ 2–3 min por cada 28,000 trozos y ≈ 60 MB en `~/.memoria-local/profundo/vectores_carpeta.db`, una sola vez; después solo lo nuevo o cambiado). Requiere los modelos de los pasos 5 y 6; sin ellos usa `buscar.py` (BM25) directamente: `python3.12 -I scripts/buscador/buscar.py "<pregunta>"`.
 
+## 3 ter. Dónde tuvo presencia Claude: proyecto o global, y el mapa de lugares
+No todos trabajan en una carpeta de proyecto. Antes de instalar, `instalar.py` **sin opciones** (no cambia nada) busca los lugares donde Claude tuvo presencia en este equipo: carpetas donde se abrieron sesiones (aunque ya no existan), sesiones «Local» de la app abiertas sin carpeta (`scratch-workspaces`), la carpeta personal, `~/.config/claude`, `CLAUDE_CONFIG_DIR` y las carpetas donde Claude escribió o leyó archivos (sale de las transcripciones; no muestra su contenido). Recomienda:
+- **`--proyecto RUTA`** si casi todo pasa en una carpeta: instrucciones, skills y hooks van en esa carpeta.
+- **`--global`** si casi todo pasa fuera de una carpeta (sesiones «Local», carpeta personal): el buscador va a `~/.memoria-local/brain/`, la skill a `~/.claude/skills/`, el bloque de instrucciones al final de `~/.claude/CLAUDE.md` (con respaldo y marcas) y dos hooks a `~/.claude/settings.json`. No deja nada suelto en tu carpeta personal. La búsqueda de carpeta (V1) no aplica en este modo (no hay carpeta fija).
+
+En los dos modos:
+- **Se indexan todas tus conversaciones** (`~/.memoria-local/fuentes.txt`, una carpeta o glob por línea; `--fuentes proyecto` deja solo las de la carpeta). Antes, indexar una carpeta borraba del índice las de otras.
+- **Mapa de lugares** `~/.memoria-local/lugares.md` (+ `lugares.json`): los lugares donde Claude tuvo presencia, ordenados en activos (últimos 90 días), antiguos y los que ya no existen. Claude lo consulta antes de buscar a ciegas o de decir que algo no existe. Se revisa solo al abrir Claude Code (como máximo cada 6 h; solo relee las conversaciones nuevas o cambiadas) y crece cuando trabajas en un lugar nuevo. Se excluyen carpetas ocultas (`.ssh`, `.aws`…), temporales y datos de programas.
+- **Ajustes del usuario:** al instalar, `--lugar RUTA` agrega un lugar y `--sin-lugar RUTA` lo excluye; después, `scripts/buscador/descubrir_contexto.py --agregar RUTA | --quitar RUTA`. Se conservan en cada revisión.
+
 ## 4. Variables de entorno (opcionales)
 `BUSCADOR_HOME` (dónde viven índice y modelos; por defecto `~/.memoria-local`) · `CLAUDE_PROJECT_DIR` (proyecto cuyas sesiones se buscan) · `BUSCADOR_ZONA` (zona horaria, p. ej. `America/Bogota`) · `BUSCADOR_SIGLAS` (siglas de 2 letras que cuentan como palabra) · `BUSCADOR_PERMITIR_SIN_SANDBOX=1` (solo si no hay aislamiento del sistema; menos seguro).
 
@@ -61,7 +83,9 @@ La primera búsqueda con `buscar_todo.py` indexa tu carpeta y vectoriza sus troz
 | Síntoma | Causa probable | Qué hacer |
 |:--|:--|:--|
 | `SyntaxError` al correr un script | Python menor a 3.12 | Instala Python 3.12 y usa `python3.12` |
-| `[ALTO] no hay forma de aislar la red…` | No hay `sandbox-exec`, `unshare` ni `bwrap` | En macOS no debería pasar; en Linux instala `bubblewrap` o usa `--solo-v2` |
+| En Windows, `python3` abre la Microsoft Store o no existe | Windows trae un acceso directo a la tienda en lugar de Python | Instala Python desde python.org y usa `py -3.12` (o la ruta completa de `python.exe`) |
+| `[ALTO] no hay forma de aislar la red…` | No hay `sandbox-exec` (macOS) ni filtro seccomp (Linux en una arquitectura distinta de x86_64 o aarch64), o es Windows | En macOS y Linux x86_64/aarch64 no debería pasar; si no, usa el Ultra ligero (`--solo-v2`) |
+| En Windows un hook falla o Claude no arranca la sesión | Hooks escritos para Bash corriendo en PowerShell | El instalador los deja en forma sin consola (`command` + `args`) a través de `scripts/buscador/hook_seguro.py`, que siempre sale con 0 y no imprime nada; requiere Claude Code 2.1.139 o superior (el instalador lo revisa). Los errores quedan en `~/.memoria-local/hooks.log` |
 | `pip` falla en el paso 5 | Sin red, proxy o poco disco | Revisa la conexión y el espacio (≈ 2.5 GB) y repite el paso |
 | Aviso «el nivel Máximo no está instalado» | Falta Qwen3-Reranker | Corre `preparar_maximo.py` (con red) o usa `--profundo` |
 | «ALTO: … alterado (huella distinta)» | Un archivo de modelo cambió | Reinstala: `preparar_profundo.py --reinstalar` |
@@ -91,10 +115,20 @@ When finished, run scripts/buscador/verificar_aislamiento.py and tests/smoke_tes
 
 ## 1. Requirements
 - **Claude Code** installed and a project where you have already had conversations (the search reads its sessions).
-- **Python 3.12 or newer.** Check with `python3 --version`; on macOS the system one is usually older: install a new one (e.g. `brew install python@3.12`) and use `python3.12` instead of `python3` in every command below.
+- **Python 3.12 or newer** (3.13, 3.14 and 3.15 work too). Check with `python3 --version`. If yours is older, the installer refuses and says how to get one on your system: macOS `brew install python@3.12`; Ubuntu 24.04, Debian 13 and Fedora already ship it; Debian 12 ships 3.11 (upgrade to 13 or use `uv python install 3.12`); RHEL 9 `dnf install python3.12`; Windows, the python.org installer (not the Microsoft Store one). Use that Python instead of `python3` in every command below.
 - **Disk:** about 2.5 GB for the Light and Deep models, plus ≈ 1.2 GB if you add Max (Qwen3); Ultra-light needs nothing.
 - **Network:** only during step 5 (installing the models) and 5b (adding Max). Afterwards the models have no way to connect.
-- **System:** **macOS: tested** (the system-level network block uses `sandbox-exec`). **Linux: untested** (uses `unshare` or `bwrap`). **Windows: not supported as is**, because there is no system-level network isolation for it and the search refuses to run the models without it: only `--solo-v2` mode works, or **WSL2** (Linux inside Windows, also untested). Forcing `BUSCADOR_PERMITIR_SIN_SANDBOX=1` removes the system layer and is less safe. Apple GPU optional (faster).
+- **System:** **macOS: fully tested** (the system-level network block uses `sandbox-exec`). **Linux: tested in containers** Ubuntu 24.04, Debian 13 and Fedora 45 (discovery, install, Ultra-light search and every test). The system-level network block is a **kernel seccomp filter** (`scripts/buscador/sin_red_linux.py`, no root, no packages): the kernel refuses any socket for the models and all their children, and it also works where `unshare` and `bwrap` do not (Ubuntu 24.04 with AppArmor, containers). The search checks on the machine that every attempt gets «permission denied» before running the models. On Debian and Ubuntu the models' environment needs the `python3.12-venv` package (the setup script says so). **Windows: tested on Windows 11 for ARM** (offline virtual machine, 20 of 20 tests: discovery, install, no-shell hooks, search, also on paths longer than 260 characters, and the automatic tests). Windows has no system-level network block without admin rights: the models refuse to run and Ultra-light remains. **WSL:** counts as another computer here; its conversations live inside the distro, so install separately, from inside it. Forcing `BUSCADOR_PERMITIR_SIN_SANDBOX=1` removes the system layer and is less safe. Apple GPU optional (faster).
+
+## 1 bis. Per system: macOS, Windows and Linux
+| | macOS | Windows | Linux |
+|---|---|---|---|
+| Python 3.12+ | `brew install python@3.12`; use `python3.12` | python.org installer (not the Microsoft Store one, which opens the Store when you type `python3`); use `py -3.12` or the full path to `python.exe` | Ubuntu 24.04, Debian 13 and Fedora ship 3.12 or later; Debian 12: upgrade to 13 or `uv python install 3.12`; RHEL 9: `dnf install python3.12` |
+| Where your conversations live | `~/.claude/projects` (CLI and the app's «Local» sessions) | `%USERPROFILE%\.claude\projects`; the desktop app, in `%APPDATA%\Claude` or the MSIX path `Packages\Claude_*` (discovery finds them) | `~/.claude/projects` |
+| Levels | Ultra-light, Light, Deep and Max | **Ultra-light only** | all four |
+| Network cut for the models | `sandbox-exec` (built in) | none without admin rights: the models refuse to run | kernel seccomp filter (`scripts/buscador/sin_red_linux.py`), no root, no packages |
+| Hooks | through the shell (`sh`) | no shell (`command` + `args`) through `hook_seguro.py`, always exit 0 and quiet; needs Claude Code 2.1.139 or later (the installer checks) | through the shell (`sh`) |
+| Keep in mind | — | paths longer than 260 characters are read with the `\\?\` prefix; WSL is another machine: its conversations live inside the distribution, install from inside it | Debian and Ubuntu need `python3.12-venv` for the models (the preparer says so); CPU-only torch |
 
 ## 2. What to install: three levels
 - **Ultra-light (no models):** just copy `scripts/` and use `--ultraligero` (or `--solo-v2`). Fast (≈ 0.1 s) but less accurate.
@@ -102,6 +136,8 @@ When finished, run scripts/buscador/verificar_aislamiento.py and tests/smoke_tes
 - **Max (best measured, optional):** also add Qwen3-Reranker (step 5b, ≈ 1.2 GB). It is the default mode when installed (≈ 7–12 s).
 
 ## 3. Steps
+**Recommended path:** `instalar.py` does these steps for you: with no options it shows the plan and with `--aplicar` it runs it, runs the tests and verifies itself (guide for your Claude in `00-LEEME-PRIMERO_READ-ME-FIRST.md`). What follows is the manual path.
+
 1. **Get the repo:** `git clone https://github.com/JonathanFVC/brain-optimized-memory-for-claude-code.git`
 2. **Copy into your project** (in your project folder): `scripts/` → `scripts/`, `.context/` → `.context/`.
 3. **Claude Code:** copy `plantillas/CLAUDE.md` as `CLAUDE.md` (if you already have one, **merge** it, do not replace it); merge `plantillas/settings.json` into `.claude/settings.json` (the hooks; replace `python3` with the **absolute path of your Python 3.12+**); also copy `docs/criterio-busqueda.md` to your `docs/`; copy `skills/*` to `.claude/skills/`; optional: `plantillas/memory/*` to `~/.claude/projects/<your-project>/memory/` (the project path is its path with non-alphanumeric characters replaced by `-`).
@@ -125,6 +161,16 @@ No new folder is mandatory: folder search (V1) works on **any** project folder. 
 | `.context/buscador-alias.tsv` | Optional own synonyms: `term<TAB>equivalent` per line | Optional |
 The first `buscar_todo.py` search indexes your folder and vectorizes its chunks (≈ 2–3 min per 28,000 chunks and ≈ 60 MB in `~/.memoria-local/profundo/vectores_carpeta.db`, once; afterwards only what is new or changed). It needs the models from steps 5 and 6; without them use `buscar.py` (BM25) directly: `python3.12 -I scripts/buscador/buscar.py "<question>"`.
 
+## 3 ter. Where Claude has been: project or global, and the places map
+Not everyone works in a project folder. Before installing, `instalar.py` **with no options** (changes nothing) finds the places where Claude had presence on this machine: folders where sessions were opened (even if gone), «Local» app sessions without a folder (`scratch-workspaces`), the home folder, `~/.config/claude`, `CLAUDE_CONFIG_DIR`, and folders where Claude wrote or read files (from the transcripts; their content is never shown). It recommends:
+- **`--proyecto PATH`** if almost everything happens in one folder: instructions, skills and hooks go there.
+- **`--global`** if almost everything happens outside a folder: the search engine goes to `~/.memoria-local/brain/`, the skill to `~/.claude/skills/`, the instruction block to the end of `~/.claude/CLAUDE.md` (with backup and markers) and two hooks to `~/.claude/settings.json`. Nothing is left loose in your home folder. Folder search (V1) does not apply in this mode.
+
+In both modes:
+- **All your conversations are indexed** (`~/.memoria-local/fuentes.txt`, one folder or glob per line; `--fuentes proyecto` keeps only the folder's). Before, indexing one folder removed the others from the index.
+- **Places map** `~/.memoria-local/lugares.md` (+ `lugares.json`): places where Claude had presence, as active (last 90 days), old and gone. Claude reads it before searching blindly or saying something doesn't exist. Refreshed when Claude Code opens (at most every 6 h; only new or changed transcripts are re-read); it grows when you work somewhere new. Hidden folders (`.ssh`, `.aws`…), temp folders and app data are excluded.
+- **User adjustments:** at install, `--lugar PATH` adds and `--sin-lugar PATH` excludes; later, `scripts/buscador/descubrir_contexto.py --agregar PATH | --quitar PATH`. They are kept on every refresh.
+
 ## 4. Environment variables (optional)
 `BUSCADOR_HOME` (where the index and models live; default `~/.memoria-local`) · `CLAUDE_PROJECT_DIR` (project whose sessions are searched) · `BUSCADOR_ZONA` (time zone, e.g. `America/Bogota`) · `BUSCADOR_SIGLAS` (two-letter acronyms that count as words) · `BUSCADOR_PERMITIR_SIN_SANDBOX=1` (only if there is no system isolation; less safe).
 
@@ -132,7 +178,9 @@ The first `buscar_todo.py` search indexes your folder and vectorizes its chunks 
 | Symptom | Likely cause | What to do |
 |:--|:--|:--|
 | `SyntaxError` when running a script | Python older than 3.12 | Install Python 3.12 and use `python3.12` |
-| `[ALTO] no hay forma de aislar la red…` | No `sandbox-exec`, `unshare` or `bwrap` | Should not happen on macOS; on Linux install `bubblewrap` or use `--solo-v2` |
+| On Windows, `python3` opens the Microsoft Store or does not exist | Windows ships a Store shortcut instead of Python | Install Python from python.org and use `py -3.12` (or the full path to `python.exe`) |
+| `[ALTO] no hay forma de aislar la red…` | No `sandbox-exec` (macOS) nor seccomp filter (Linux on an architecture other than x86_64 or aarch64), or it is Windows | Should not happen on macOS and Linux x86_64/aarch64; otherwise use Ultra-light (`--solo-v2`) |
+| On Windows a hook fails or Claude does not start the session | Hooks written for Bash running in PowerShell | The installer writes them in no-shell form (`command` + `args`) through `scripts/buscador/hook_seguro.py`, which always exits 0 and prints nothing; needs Claude Code 2.1.139 or newer (the installer checks). Errors go to `~/.memoria-local/hooks.log` |
 | `pip` fails in step 5 | No network, proxy or low disk | Check connection and space (≈ 2.5 GB) and repeat the step |
 | Warning "el nivel Máximo no está instalado" | Qwen3-Reranker is missing | Run `preparar_maximo.py` (needs network) or use `--profundo` |
 | "ALTO: … alterado (huella distinta)" | A model file changed | Reinstall: `preparar_profundo.py --reinstalar` |

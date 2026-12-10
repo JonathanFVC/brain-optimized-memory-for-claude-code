@@ -18,30 +18,71 @@
 Búsqueda 100 % local en tus **conversaciones pasadas de Claude Code**, más un sistema de *directivas*, *memoria* y *skills* reutilizables que hace que Claude siga tus reglas con poco contexto. Nada sale de tu equipo mientras buscas; lo único que usa la red es instalar los modelos abiertos (tres, el último opcional), una sola vez.
 
 
+## Para cualquier persona, en Mac, Windows y Linux _(versión 2026-12-10)_
+Pensado para que lo instale cualquier persona, de cualquier área (ventas, legal, finanzas, operaciones, sistemas…), con ayuda de su propio Claude:
+- **Un instalador que primero muestra el plan.** `instalar.py` sin opciones no cambia nada: muestra los lugares donde Claude tuvo presencia en tu equipo (carpetas de proyecto, sesiones «Local» sin carpeta, tu carpeta personal, carpetas donde escribió o leyó archivos) y recomienda instalar en un proyecto (`--proyecto`) o para todo el equipo (`--global`). Con `--aplicar` copia todo, mezcla tu `CLAUDE.md` y tu `.claude/settings.json` sin borrar lo tuyo (con respaldo), corre las pruebas y se verifica solo. Sin red y sin `sudo`; puedes correrlo varias veces sin duplicar nada.
+- **Conserva tus conversaciones.** Claude Code borra las de más de 30 días; el instalador sube `cleanupPeriodDays` a 36500 (con respaldo; `--sin-retencion` lo omite).
+- **Busca en todas tus conversaciones**, no solo en las de una carpeta (`~/.memoria-local/fuentes.txt`), y deja un **mapa de lugares** (`~/.memoria-local/lugares.md`) que Claude consulta antes de decir que algo no existe. Se revisa solo al abrir Claude Code.
+- **Claude escribe la consulta con una receta** (abajo): es lo que más subió el acierto, más que cambiar de modelo.
+- **Avisa de reglas cambiadas:** si editas una directiva, las conversaciones que ya estaban abiertas reciben el texto nuevo una vez, en su siguiente mensaje.
+- **Mac, Windows y Linux probados** (tabla abajo).
+
+## La forma de buscar: Claude escribe la consulta con la receta
+El buscador no ve tu conversación: solo ve la consulta. Por eso, antes de buscar, Claude **no pasa tu mensaje tal cual**: arma UNA consulta con la receta universal [`docs/receta-consulta-buscador.md`](docs/receta-consulta-buscador.md) (directiva 00B de `.context/directivas.md`). Sirve para cualquier modelo y cualquier área:
+1. Junta lo que tiene a la vista: tu mensaje, el anterior, los últimos turnos y lo que diga una captura o un texto pegado.
+2. Escribe una consulta con los nombres concretos (personas, clientes, proyectos, folios, sistemas, frases textuales) y corrige los errores de dedo.
+3. Copia las fechas tal como las dijiste («ayer», «la semana pasada»); nunca agrega la de hoy, porque una fecha filtra.
+4. No pone relleno («recuerdas», «conversación», «captura») ni palabras inventadas.
+5. La corre con `buscar_todo.py "<consulta>" --auto`: el enrutador **siempre busca** si queda algo buscable (aunque sea una sola palabra), elige la fuente (carpeta, conversaciones o las dos) y muestra **5 resultados de conversaciones** y 2 o 3 de la carpeta.
+6. Si lo buscado no aparece claramente, hace UNA segunda consulta con otros nombres de lo mismo, y no más.
+
+Ejemplo: «¿cómo quedó lo del contrato de Grupo Norte?», cuando venían revisando la cláusula de penalización → `contrato Grupo Norte cláusula penalización entregas tardías`.
+
+**Medido por el autor** (28 pedidos reales, cada uno con la conversación que de verdad lo resolvió; solo cuenta lo que existía antes del pedido; modo Máximo):
+- Con las palabras del usuario tal cual, la conversación correcta quedaba entre las 5 primeras en **18 de 28**. Con la receta, modelos chicos y medianos llegan a **24 o 25** en todas las corridas.
+- Contando solo lo que de verdad le llega a Claude, la búsqueda automática nueva (siempre busca y muestra 5) subió de **73 % a 83 %** con una consulta y de **80 % a 88 %** con la segunda.
+- Son cifras de una persona: mide con lo tuyo. Detalle en [`docs/resultados.md`](docs/resultados.md).
+
+## Mac, Windows y Linux
+| | macOS | Windows | Linux |
+|---|---|---|---|
+| Probado en | Mac con Apple Silicon: todo, modelos incluidos | Windows 11 para ARM, máquina virtual sin red: 20 de 20 pruebas | Ubuntu 24.04, Debian 13 y Fedora 45 en contenedores; modelos de punta a punta en Ubuntu |
+| Python 3.12+ | `brew install python@3.12` | el instalador de python.org (no el de la Microsoft Store); en los comandos, `py -3.12` en lugar de `python3` | Ubuntu 24.04, Debian 13 y Fedora ya lo traen; Debian 12 trae 3.11: actualiza o usa `uv python install 3.12`; RHEL 9: `dnf install python3.12` |
+| Niveles | los cuatro | **solo Ultra ligero** (sin modelos) | los cuatro |
+| Corte de red de los modelos | `sandbox-exec` | no hay sin permisos de administrador: los modelos se niegan a correr | filtro seccomp del kernel (`sin_red_linux.py`), sin root |
+| Hooks | por la consola (`sh`) | sin consola (`command` + `args`) a través de `hook_seguro.py`, que siempre sale con 0; Claude Code 2.1.139 o superior | por la consola (`sh`) |
+| A tener en cuenta | — | rutas de más de 260 caracteres resueltas; WSL es otro equipo: instala desde dentro | en Debian y Ubuntu, los modelos piden `python3.12-venv` |
+
 ## Qué incluye
 - **`scripts/buscador/`**: búsqueda de conversaciones con **cuatro modos**: **Ultra ligero** (V2: BM25 sobre palabras y prefijos de 5 letras + fusión RRF + fechas en español, SQLite FTS5, solo biblioteca estándar de Python, sin modelos), **Ligero** (candidatos de V2 reordenados por `gte-multilingual-reranker-base`), **Profundo** (suma vectores de `multilingual-e5-small`) y **Máximo** (además, `Qwen3-Reranker-0.6B` reordena los 5 mejores; es el modo por defecto cuando está instalado). El modo base se elige con `--modo`; una bandera explícita (`--ligero` para lo urgente) manda sobre él. Los modos con modelos corren sin red, en un entorno aislado, con modelos de solo lectura y verificados por huella. **Al terminar la instalación el entorno queda sellado automáticamente: ni usando su Python directamente puede salir a internet** (compruébalo cuando quieras con `scripts/buscador/verificar_aislamiento.py`).
 - **`scripts/buscador/buscar_todo.py` (V1 + V2)**: busca a la vez en los **archivos del proyecto** (V1, con modo Profundo) y en las **conversaciones** (V2); el enrutador `--auto` decide si buscar, dónde y cuántos resultados, y un registro local (solo señales) ayuda a afinar el criterio con tu uso real.
 - **`scripts/directivas-buscador/`**: un hook que en cada mensaje inyecta solo las directivas y memorias más afines, para no cargar un archivo de reglas largo cada vez.
 - **`.context/`, `plantillas/`**: directivas de ejemplo, palabras de disparo, `CLAUDE.md`, configuración de hooks y memorias (todo ficticio; reemplázalo por lo tuyo).
-- **`skills/`**: tres skills reutilizables: `buscar-conversaciones`, `trazabilidad`, `actualizar-directivas`.
+- **`instalar.py`** y **`scripts/buscador/descubrir_contexto.py`**: el instalador (plan primero, `--aplicar` después) y el mapa de lugares donde Claude tuvo presencia.
+- **`docs/receta-consulta-buscador.md`**: la receta para escribir la consulta antes de buscar (directiva 00B).
+- **`skills/`**: cuatro skills reutilizables: `buscar-conversaciones`, `trazabilidad`, `actualizar-directivas` y `ajustar-enrutador`.
 - **`docs/`**: manual de instalación, arquitectura, directivas y memoria, seguridad y privacidad, resultados y lecciones.
 
 ## Inicio rápido
-> 💡 **Pídele a tu Claude que te ayude con la instalación.** Abre Claude Code en tu proyecto y pega este mensaje: «*Lee README.md y docs/instalacion.md de este repositorio y ayúdame a instalar la búsqueda local de conversaciones en mi proyecto. Antes de ejecutar nada, dime qué vas a hacer; pídeme confirmación antes de los pasos con red (preparar_profundo.py y preparar_maximo.py). No modifiques mi CLAUDE.md ni mi .claude/settings.json sin mostrarme el cambio, y no subas nada a internet. Al terminar corre verificar_aislamiento.py y tests/smoke_test.py.*». El **manual completo paso a paso** (requisitos, instalación, verificación, problemas frecuentes y desinstalar) está en [`docs/instalacion.md`](docs/instalacion.md).
+> 💡 **Pídele a tu Claude que lo instale.** Abre Claude Code en tu proyecto y pega este mensaje: «*Lee 00-LEEME-PRIMERO_READ-ME-FIRST.md de este repositorio e instala la memoria local en mi proyecto, paso a paso. Antes de ejecutar nada dime tu plan y pídeme confirmación antes de cualquier descarga o cambio a mis archivos de configuración. No subas nada a internet.*». El **manual completo** (requisitos por sistema, instalación a mano, problemas frecuentes y desinstalar) está en [`docs/instalacion.md`](docs/instalacion.md).
 
-Requiere Python ≥ 3.12. **macOS: probado** (la capa de sistema contra la red usa `sandbox-exec`) · **Linux: no probado** · **Windows: no compatible tal cual** (solo modo `--solo-v2`, o WSL2 sin probar). Detalle en [`docs/instalacion.md`](docs/instalacion.md).
+Requiere Python ≥ 3.12 en macOS, Windows o Linux (tabla de arriba). Detalle en [`docs/instalacion.md`](docs/instalacion.md).
 ```bash
-# 1) opcional, una vez (con red): entorno aislado + modelos del Ligero y del Profundo; al terminar se sella solo contra internet
+# En Windows usa `py -3.12` donde dice python3.
+# 1) ver el plan (no cambia nada): dónde tuvo presencia Claude y qué recomienda
+python3 instalar.py
+# 2) instalar en tu proyecto (o --global); --aplicar ejecuta, corre las pruebas y se verifica solo
+python3 instalar.py --proyecto "<carpeta de tu proyecto>" --nivel profundo --aplicar
+# 3) opcional, con red y una sola vez (macOS y Linux): los modelos del nivel elegido; el instalador imprime los comandos exactos
 python3 -I scripts/buscador/preparar_profundo.py
-# 1b) opcional (con red): agrega el nivel Máximo (Qwen3-Reranker, ≈ 1.2 GB); vuelve a sellar al terminar
-python3 -I scripts/buscador/preparar_maximo.py
+python3 -I scripts/buscador/preparar_maximo.py      # el nivel Máximo (Qwen3-Reranker, ≈ 1.2 GB)
 
-# 2) buscar en las sesiones del proyecto actual (modo base: Máximo si está instalado; si no, Profundo)
-python3 -I scripts/buscador/buscar_sesiones.py "¿qué decidimos del formato del reporte semanal?" --excluir <uuid de la sesión actual>
-python3 -I scripts/buscador/buscar_sesiones.py "algo urgente" --ligero          # solo esta búsqueda, en modo ligero
-python3 -I scripts/buscador/buscar_sesiones.py "término exacto" --ultraligero   # sin modelos (igual: --solo-v2)
+# 4) buscar: Claude escribe la consulta con la receta y la corre así
+python3 -I scripts/buscador/buscar_todo.py "contrato Grupo Norte cláusula penalización" --auto --excluir <uuid de la sesión actual>
+python3 -I scripts/buscador/buscar_sesiones.py "formato del reporte semanal ayer"            # solo conversaciones
+python3 -I scripts/buscador/buscar_sesiones.py "término exacto" --ultraligero               # sin modelos (igual: --solo-v2)
 
-# 3) elegir el modo base (ultraligero | ligero | profundo | maximo); sin valor, muestra el actual
+# 5) elegir el modo base (ultraligero | ligero | profundo | maximo); sin valor, muestra el actual
 python3 -I scripts/buscador/buscar_sesiones.py --modo ligero
 ```
 Sin los modelos instalados, el buscador avisa y usa V2 (Ultra ligero).
@@ -50,7 +91,7 @@ Para usar las directivas y el hook en tu proyecto: copia `scripts/`, `.context/`
 Variables de entorno: `BUSCADOR_HOME` (dónde viven índice y modelos, por defecto `~/.memoria-local`), `CLAUDE_PROJECT_DIR`, `BUSCADOR_ZONA` (zona horaria), `BUSCADOR_SIGLAS` (siglas de 2 letras que cuentan como palabra).
 
 ## Cómo funciona
-Hay **dos búsquedas locales** y un **enrutador** (solo texto, sin modelos, sin red) que decide cuál usar para cada mensaje:
+Antes de buscar, Claude escribe la consulta con la receta (sección de arriba); el resto del flujo recibe esa consulta. Hay **dos búsquedas locales** y un **enrutador** (solo texto, sin modelos, sin red) que decide cuál usar para cada mensaje:
 ```
  Tu mensaje o ticket ──► Enrutador (enrutar_busqueda.py, ≈ 0 ms)
                               │
@@ -84,13 +125,15 @@ Un **ticket pegado** se busca por su ID y título; su cuerpo no cambia la decisi
 ## Buscar en todo: carpeta (V1) y conversaciones (V2)
 Además de las conversaciones, puedes buscar **en los archivos de tu proyecto** (notas, documentos, scripts, trazabilidad). **V1** es un índice SQLite FTS5 (BM25) de la carpeta; su **modo Profundo** mezcla (RRF) ese ranking con `multilingual-e5-small` y `gte-multilingual-reranker-base`, **los mismos modelos que ya instalas** (sin descargas nuevas). Un solo comando busca en las dos fuentes y comparte los modelos:
 ```bash
-python3 -I scripts/buscador/buscar_todo.py "<mensaje>" --auto --excluir <uuid de la sesión actual>   # decide solo si buscar, dónde y cuántos resultados
-python3 -I scripts/buscador/buscar_todo.py "<mensaje>" --explica                                   # solo muestra la decisión, sin buscar
+python3 -I scripts/buscador/buscar_todo.py "<consulta escrita con la receta>" --auto --excluir <uuid de la sesión actual>   # siempre busca si queda algo buscable; elige la fuente; 5 resultados de conversaciones
+python3 -I scripts/buscador/buscar_todo.py "<mensaje crudo>" --auto --mensaje                         # reglas para mensajes crudos: decide además si buscar
+python3 -I scripts/buscador/buscar_todo.py "<consulta>" --explica                                  # solo muestra la decisión, sin buscar
 python3 -I scripts/buscador/buscar_todo.py --marca v1|v2|ambas|ninguna <tarea> [--id <búsqueda>]   # cuando se cumplen los criterios de la tarea: qué fuente aportó (registro local)
 python3 -I scripts/buscador/buscar_todo.py --calibracion                                           # estado del autocalibrado: marcas por regla y qué decisiones ya se estrecharon
 python3 -I scripts/buscador/buscar_todo.py --informe                                               # resumen local de uso para afinar el criterio
 ```
-- **Enrutador (`--auto`)**: decide con señales del mensaje, sin modelos y sin red: saludos, pedidos genéricos y seguimientos cortos **no buscan**; «¿qué decidimos…?», verbos de pasado y fechas van a **conversaciones**; «¿dónde está…?» y «¿en qué archivo…?» van a la **carpeta**; un ticket, una URL o una tarea sin señal clara van a **las dos**; «YA», «apúrate» o «urgente» activan el modo rápido. Un **ticket pegado** completo se busca por su ID y título, y su cuerpo no cambia la decisión. Todas las reglas, el orden y los costos: [`docs/criterio-busqueda.md`](docs/criterio-busqueda.md).
+- **Enrutador (`--auto`), desde 2026-12-10:** recibe la **consulta que Claude escribió con la receta**, así que **siempre busca** si queda algo buscable (aunque sea una sola palabra) y solo decide la fuente y el tamaño: conversaciones **5 resultados** (`BUSCADOR_K_CONV`), carpeta 2 o 3 (5 si pides rutas). Antes descartaba consultas de 1 o 2 palabras como si fueran respuestas cortas, y mostraba 2 o 3 conversaciones cuando la correcta muchas veces quedaba en el lugar 4 o 5.
+- **Reglas para mensajes crudos (`--mensaje`)**: decide con señales del mensaje, sin modelos y sin red: saludos, pedidos genéricos y seguimientos cortos **no buscan**; «¿qué decidimos…?», verbos de pasado y fechas van a **conversaciones**; «¿dónde está…?» y «¿en qué archivo…?» van a la **carpeta**; un ticket, una URL o una tarea sin señal clara van a **las dos**; «YA», «apúrate» o «urgente» activan el modo rápido. Un **ticket pegado** completo se busca por su ID y título, y su cuerpo no cambia la decisión. Todas las reglas, el orden y los costos: [`docs/criterio-busqueda.md`](docs/criterio-busqueda.md).
 - **Medido por el autor** (su carpeta y su historial; son orientación, mide con lo tuyo): carpeta, primer lugar **82 % → 96 %** y MRR **0.898 → 0.973** en 51 preguntas (BM25 solo → Profundo); enrutador **96–100 %** por grupo en 288 mensajes (92 con los que se afinó, 91 de control); costo medio **≈ 770 tokens por mensaje frente a ≈ 1,040** si siempre se buscara en las dos (−26 %: casi todo el ahorro viene de no buscar en saludos, pedidos genéricos y seguimientos; en tareas es de ≈ 5–10 %).
 - **Enrutador mejorado (2026-11-27):** además de elegir fuente, **no busca** cuando no hace falta (cómo-hacer general, comandos pegados, enlaces o imágenes sin contexto, Slack/Jira por leer, «¿qué sigue?») y trata mejor los **adjuntos por ruta** (se leen y se buscan por nombre y tema), «dime cómo quedó…» (las dos fuentes) y tus **temas propios** (`.context/enrutador-temas.tsv`, opcional; ejemplo en `plantillas/enrutador-temas.ejemplo.tsv`). Con mensajes reales del autor en cuatro tandas ciegas: 27 % → 68 % de acierto en la última y 956 → 610 tokens por mensaje (cifras del autor; mide con las tuyas). Detalle en `docs/criterio-busqueda.md` § 5 ter.
 - **Tiempos:** la primera vez vectoriza la carpeta (≈ 2–3 min por cada 28,000 trozos, ≈ 60 MB, una sola vez; después solo lo nuevo o cambiado); luego ≈ 8–10 s por búsqueda (≈ 5 s en modo urgente).
@@ -202,30 +245,71 @@ MIT. Los modelos de terceros conservan sus licencias (MIT, Apache-2.0).
 100 % local search over your **past Claude Code conversations**, plus a small system of reusable *directives*, *memory* and *skills* that keeps Claude following your rules with little context. Nothing leaves your machine while you search; the only step that uses the network is installing the open models (three, the last one optional) once.
 
 
+## For anyone, on Mac, Windows and Linux _(version 2026-12-10)_
+Made so that anyone, in any field (sales, legal, finance, operations, IT…), can install it with the help of their own Claude:
+- **An installer that shows the plan first.** `instalar.py` with no options changes nothing: it shows the places where Claude has been on your machine (project folders, «Local» sessions without a folder, your home folder, folders where it wrote or read files) and recommends installing in one project (`--proyecto`) or machine-wide (`--global`). With `--aplicar` it copies everything, merges your `CLAUDE.md` and `.claude/settings.json` without deleting yours (with a backup), runs the tests and verifies itself. Offline and without `sudo`; you can run it again without duplicating anything.
+- **Keeps your conversations.** Claude Code deletes those older than 30 days; the installer raises `cleanupPeriodDays` to 36500 (with a backup; `--sin-retencion` skips it).
+- **Searches all your conversations**, not just one folder's (`~/.memoria-local/fuentes.txt`), and keeps a **places map** (`~/.memoria-local/lugares.md`) that Claude checks before saying something does not exist. It refreshes itself when Claude Code starts.
+- **Claude writes the query with a recipe** (below): it raised accuracy more than changing models did.
+- **Flags changed rules:** if you edit a directive, conversations that were already open get the new text once, on their next message.
+- **Mac, Windows and Linux tested** (table below).
+
+## How it searches: Claude writes the query with the recipe
+The search engine does not see your conversation, only the query. So before searching, Claude **does not pass your message as is**: it writes ONE query with the universal recipe [`docs/receta-consulta-buscador.md`](docs/receta-consulta-buscador.md) (directive 00B in `.context/directivas.md`). It works for any model and any field:
+1. Gather what is in view: your message, the previous one, the last turns and what a screenshot or pasted text says.
+2. Write one query with the concrete names (people, clients, projects, invoice or ticket numbers, systems, literal phrases), fixing typos.
+3. Copy dates exactly as you said them ("yesterday", "last week"); never add today's date, because a date filters.
+4. No filler ("remember", "conversation", "screenshot") and no invented words.
+5. Run it with `buscar_todo.py "<query>" --auto`: the router **always searches** when anything searchable is left (even a single word), picks the source (folder, conversations or both) and shows **5 conversation results** and 2–3 folder results.
+6. If what you were looking for is not clearly there, ONE second query with other names for the same thing, and no more.
+
+Example: "how did the Grupo Norte contract end up?", when they had been reviewing the late-delivery penalty clause → `contrato Grupo Norte cláusula penalización entregas tardías`.
+
+**Measured by the author** (28 real requests, each with the conversation that actually solved it; only what existed before the request counts; Max mode):
+- With the user's words as they were, the right conversation was in the top 5 in **18 of 28**. With the recipe, small and medium models reach **24 or 25** in every run.
+- Counting only what actually reaches Claude, the new automatic search (always searches and shows 5) went from **73 % to 83 %** with one query and from **80 % to 88 %** with the second one.
+- These are one person's numbers: measure with yours. Details in [`docs/resultados.md`](docs/resultados.md) (Spanish).
+
+## Mac, Windows and Linux
+| | macOS | Windows | Linux |
+|---|---|---|---|
+| Tested on | Apple Silicon Mac: everything, models included | Windows 11 for ARM, offline virtual machine: 20 of 20 tests | Ubuntu 24.04, Debian 13 and Fedora 45 in containers; models end to end on Ubuntu |
+| Python 3.12+ | `brew install python@3.12` | the python.org installer (not the Microsoft Store one); in the commands, `py -3.12` instead of `python3` | Ubuntu 24.04, Debian 13 and Fedora already have it; Debian 12 ships 3.11: upgrade or use `uv python install 3.12`; RHEL 9: `dnf install python3.12` |
+| Levels | all four | **Ultra-light only** (no models) | all four |
+| Network cut for the models | `sandbox-exec` | none without admin rights: the models refuse to run | kernel seccomp filter (`sin_red_linux.py`), no root |
+| Hooks | through the shell (`sh`) | no shell (`command` + `args`) through `hook_seguro.py`, which always exits 0; Claude Code 2.1.139 or later | through the shell (`sh`) |
+| Keep in mind | — | paths longer than 260 characters handled; WSL is another machine: install from inside it | on Debian and Ubuntu the models need `python3.12-venv` |
+
 ## What is inside
 - **`scripts/buscador/`** – conversation search with **four modes**: **Ultra-light** (V2: BM25 over words and 5-letter prefixes + RRF fusion + Spanish date filters, SQLite FTS5, Python standard library only, no models), **Light** (V2 candidates re-ranked by `gte-multilingual-reranker-base`), **Deep** (also adds `multilingual-e5-small` vectors) and **Max** (additionally `Qwen3-Reranker-0.6B` re-ranks the top 5; it is the default when installed). The base mode is chosen with `--modo`; an explicit flag (`--ligero` for urgent things) wins over it. The model modes run offline in an isolated environment, with read-only, hash-verified models. **When the install finishes, the environment is sealed automatically: even running its Python directly cannot reach the internet** (verify any time with `scripts/buscador/verificar_aislamiento.py`).
 - **`scripts/buscador/buscar_todo.py` (V1 + V2)** – searches **project files** (V1, with a Deep mode) and **conversations** (V2) at once; the `--auto` router decides whether to search, where and how many results, and a local log (signals only) helps tune the criterion with your real usage.
 - **`scripts/directivas-buscador/`** – a hook that, on every message, injects only the directives and memories most relevant to it, so a long rules file does not have to be loaded every time.
 - **`.context/`, `plantillas/`** – example directives, trigger words, `CLAUDE.md`, hook settings and memory files (all fictional examples; replace them with yours).
-- **`skills/`** – three reusable skills: `buscar-conversaciones`, `trazabilidad`, `actualizar-directivas`.
+- **`instalar.py`** and **`scripts/buscador/descubrir_contexto.py`** – the installer (plan first, `--aplicar` afterwards) and the map of places where Claude has been.
+- **`docs/receta-consulta-buscador.md`** – the recipe for writing the query before searching (directive 00B; Spanish).
+- **`skills/`** – four reusable skills: `buscar-conversaciones`, `trazabilidad`, `actualizar-directivas` and `ajustar-enrutador`.
 - **`docs/`** – installation manual (Spanish and English), architecture, directives and memory, security and privacy, results and lessons (Spanish).
 
 ## Quick start
-> 💡 **Ask your Claude to help you install it.** Open Claude Code in your project and paste this message: "*Read README.md and docs/instalacion.md in this repository and help me install the local conversation search in my project. Before running anything, tell me what you are going to do; ask me for confirmation before the steps that use the network (preparar_profundo.py and preparar_maximo.py). Do not modify my CLAUDE.md or my .claude/settings.json without showing me the change, and do not upload anything to the internet. When finished, run verificar_aislamiento.py and tests/smoke_test.py.*". The **full step-by-step manual** (requirements, install, verification, common problems and uninstall) is in [`docs/instalacion.md`](docs/instalacion.md) (Spanish first, English below).
+> 💡 **Ask your Claude to install it.** Open Claude Code in your project and paste this message: "*Read 00-LEEME-PRIMERO_READ-ME-FIRST.md in this repository and install the local memory in my project, step by step. Before running anything tell me your plan and ask me for confirmation before any download or change to my configuration files. Do not upload anything to the internet.*". The **full manual** (requirements per system, manual install, common problems and uninstall) is in [`docs/instalacion.md`](docs/instalacion.md).
 
-Requires Python ≥ 3.12. **macOS: tested** (the system network layer uses `sandbox-exec`) · **Linux: untested** · **Windows: not supported as is** (`--solo-v2` mode only, or WSL2, untested). Details in [`docs/instalacion.md`](docs/instalacion.md).
+Requires Python ≥ 3.12 on macOS, Windows or Linux (table above). Details in [`docs/instalacion.md`](docs/instalacion.md).
 ```bash
-# 1) optional, once (needs network): isolated environment + the Light and Deep models; it seals itself from the internet when it finishes
+# On Windows use `py -3.12` wherever it says python3.
+# 1) see the plan (changes nothing): where Claude has been and what it recommends
+python3 instalar.py
+# 2) install in your project (or --global); --aplicar runs it, runs the tests and verifies itself
+python3 instalar.py --proyecto "<your project folder>" --nivel profundo --aplicar
+# 3) optional, needs network, once (macOS and Linux): the models for the chosen level; the installer prints the exact commands
 python3 -I scripts/buscador/preparar_profundo.py
-# 1b) optional (needs network): add the Max level (Qwen3-Reranker, ≈ 1.2 GB); it seals again when it finishes
-python3 -I scripts/buscador/preparar_maximo.py
+python3 -I scripts/buscador/preparar_maximo.py      # the Max level (Qwen3-Reranker, ≈ 1.2 GB)
 
-# 2) search the sessions of the current project (base mode: Max if installed; otherwise Deep)
-python3 -I scripts/buscador/buscar_sesiones.py "what did we decide about the weekly report format?" --excluir <current-session-uuid>
-python3 -I scripts/buscador/buscar_sesiones.py "something urgent" --ligero        # this search only, in light mode
-python3 -I scripts/buscador/buscar_sesiones.py "exact term" --ultraligero         # no models (same as --solo-v2)
+# 4) search: Claude writes the query with the recipe and runs it like this
+python3 -I scripts/buscador/buscar_todo.py "Grupo Norte contract penalty clause" --auto --excluir <uuid of the current session>
+python3 -I scripts/buscador/buscar_sesiones.py "weekly report format yesterday"              # conversations only
+python3 -I scripts/buscador/buscar_sesiones.py "exact term" --ultraligero                   # no models (same: --solo-v2)
 
-# 3) pick the base mode (ultraligero | ligero | profundo | maximo); with no value it shows the current one
+# 5) pick the base mode (ultraligero | ligero | profundo | maximo); with no value it shows the current one
 python3 -I scripts/buscador/buscar_sesiones.py --modo ligero
 ```
 Without the models installed, the search warns and uses V2 (Ultra-light).
@@ -234,7 +318,7 @@ To use the directives and hook in your own project: copy `scripts/`, `.context/`
 Environment variables: `BUSCADOR_HOME` (index/models location, default `~/.memoria-local`), `CLAUDE_PROJECT_DIR`, `BUSCADOR_ZONA` (time zone), `BUSCADOR_SIGLAS` (two-letter acronyms that count as words).
 
 ## How it works
-There are **two local searches** and a **router** (text only, no models, no network) that decides which one to use for each message:
+Before searching, Claude writes the query with the recipe (section above); the rest of the flow receives that query. There are **two local searches** and a **router** (text only, no models, no network) that decides which one to use for each message:
 ```
  Your message or ticket ──► Router (enrutar_busqueda.py, ≈ 0 ms)
                               │
@@ -268,13 +352,15 @@ A **pasted ticket** is searched by its ID and title; its body does not change th
 ## Search everything: folder (V1) and conversations (V2)
 Besides conversations, you can search **your project files** (notes, documents, scripts, traceability). **V1** is a SQLite FTS5 (BM25) index of the folder; its **Deep mode** fuses (RRF) that ranking with `multilingual-e5-small` and `gte-multilingual-reranker-base`, **the same models you already install** (no new downloads). One command searches both sources and shares the models:
 ```bash
-python3 -I scripts/buscador/buscar_todo.py "<message>" --auto --excluir <uuid of the current session>   # decides whether to search, where and how many results
-python3 -I scripts/buscador/buscar_todo.py "<message>" --explica                                       # shows the decision only, no search
+python3 -I scripts/buscador/buscar_todo.py "<query written with the recipe>" --auto --excluir <uuid of the current session>   # always searches when anything searchable is left; picks the source; 5 conversation results
+python3 -I scripts/buscador/buscar_todo.py "<raw message>" --auto --mensaje                              # rules for raw messages: also decides whether to search
+python3 -I scripts/buscador/buscar_todo.py "<query>" --explica                                       # shows the decision only, no search
 python3 -I scripts/buscador/buscar_todo.py --marca v1|v2|ambas|ninguna <task> [--id <search>]       # when the task's criteria are met: which source helped (local log)
 python3 -I scripts/buscador/buscar_todo.py --calibracion                                           # auto-calibration status: marks per rule and which decisions have narrowed
 python3 -I scripts/buscador/buscar_todo.py --informe                                                   # local usage summary to tune the criterion
 ```
-- **Router (`--auto`)**: decides from signals in the message, with no models and no network: greetings, generic requests and short follow-ups **do not search**; "what did we decide…?", past-tense verbs and dates go to **conversations**; "where is…?" and "which file…?" go to the **folder**; a ticket, a URL or a task with no clear signal go to **both**; "NOW", "hurry" or "urgent" turn on fast mode. A **pasted ticket** is searched by its ID and title, and its body does not change the decision. All rules, order and costs: [`docs/criterio-busqueda.md`](docs/criterio-busqueda.md).
+- **Router (`--auto`), since 2026-12-10:** it receives the **query Claude wrote with the recipe**, so it **always searches** when anything searchable is left (even one word) and only picks the source and size: conversations **5 results** (`BUSCADOR_K_CONV`), folder 2–3 (5 when you ask for paths). Before, it dropped 1–2 word queries as if they were short replies, and showed 2–3 conversations when the right one was often 4th or 5th.
+- **Rules for raw messages (`--mensaje`)**: decides from signals in the message, with no models and no network: greetings, generic requests and short follow-ups **do not search**; "what did we decide…?", past-tense verbs and dates go to **conversations**; "where is…?" and "which file…?" go to the **folder**; a ticket, a URL or a task with no clear signal go to **both**; "NOW", "hurry" or "urgent" turn on fast mode. A **pasted ticket** is searched by its ID and title, and its body does not change the decision. All rules, order and costs: [`docs/criterio-busqueda.md`](docs/criterio-busqueda.md).
 - **Measured by the author** (their folder and history; guidance only, measure with your own): folder, first place **82 % → 96 %** and MRR **0.898 → 0.973** on 51 questions (BM25 alone → Deep); router **96–100 %** per group on 288 messages (92 used for tuning, 91 held out); average cost **≈ 770 tokens per message versus ≈ 1,040** if both sources were always searched (−26 %: nearly all the saving comes from not searching on greetings, generic requests and follow-ups; on tasks it is ≈ 5–10 %).
 - **Improved router (2026-11-27):** besides choosing the source, it **does not search** when there is nothing to find (general how-to, pasted commands, links or images with no context, Slack/Jira still to be read, "what's next?") and handles **attachments by path** (read and searched by name and topic), "tell me how X turned out" (both sources) and your **own topics** (`.context/enrutador-temas.tsv`, optional; example in `plantillas/enrutador-temas.ejemplo.tsv`) better. With the author's real messages in four blind batches: 27 % → 68 % accuracy in the last one and 956 → 610 tokens per message (the author's figures; measure with yours). Details in `docs/criterio-busqueda.md` § 5 ter.
 - **Timing:** the first run vectorizes the folder (≈ 2–3 min per 28,000 chunks, ≈ 60 MB, once; afterwards only what is new or changed); then ≈ 8–10 s per search (≈ 5 s in urgent mode).
