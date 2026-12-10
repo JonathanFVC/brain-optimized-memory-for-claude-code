@@ -13,7 +13,7 @@ COSTO = {"ninguna": 0, "v1": 510, "v2": 980, "ambas": 1460}  # tokens de salida 
 K_CONV = int(os.environ.get("BUSCADOR_K_CONV", "5")); ORDEN = ["ninguna", "v1", "v2", "ambas"]
 CUBRE = {"ninguna": {"ninguna"}, "v1": {"v1", "ninguna"}, "v2": {"v2", "ninguna"}, "ambas": {"v1", "v2", "ambas", "ninguna"}}
 FUENTE_A_ACCION = {"carpeta": "v1", "conversaciones": "v2", "ambas": "ambas"}; ACCION_A_FUENTE = {"v1": "carpeta", "v2": "conversaciones", "ambas": "ambas"}
-FIJAS = ("saludo", "seguimiento", "sin contenido", "pedido vago", "solo una imagen", "imagen sin nombre", "texto pegado sin contenido")  # no pueden buscar o no hay nada que calibrar: se respetan siempre
+FIJAS = ("saludo", "seguimiento", "sin contenido", "pedido vago", "solo una imagen", "imagen sin nombre", "texto pegado sin contenido", "consulta sin palabras buscables")  # no pueden buscar o no hay nada que calibrar: se respetan siempre
 
 
 def regla_id(motivo):

@@ -23,4 +23,7 @@ ok(sorted(ev) == ["ambas", "v2"], "marca de una búsqueda estrecha: cuenta solo 
 ok(C.regla_id("tema propio «deploy» → ambas (enrutador-temas.tsv) · calibrado: v2") == "tema propio «» → ambas (enrutador-temas.tsv)", "regla_id quita lo variable y la nota de calibrado")
 r = C.aplicar(d, [], [], prior="ambas"); ok(r["fuente"] == "ambas" and r["tokens_aprox"] == C.COSTO["ambas"] and r.get("k_conv") == C.K_CONV and "calibrado" in r["motivo"], "arranque: aplicar amplía a las dos")
 r = C.aplicar(d, [], [], prior="reglas"); ok(r["fuente"] == "conversaciones", "prior «reglas»: conserva la decisión original")
+import enrutar_busqueda as E
+r = C.aplicar(E.decidir_consulta("hola"), [], [], prior="ambas"); ok(not r["buscar"] and r["tokens_aprox"] == 0, "consulta de la receta sin nada buscable: no se amplía a las dos (regla fija)")
+r = C.aplicar(E.decidir_consulta("render"), [], [], prior="ambas"); ok(r["buscar"] and r["fuente"] == "ambas" and r.get("k_conv") == C.K_CONV, "una palabra suelta sí se busca, en las dos, con 5 conversaciones")
 print("\n" + ("TODO OK" if not F else f"{F} FALLAS")); sys.exit(1 if F else 0)
