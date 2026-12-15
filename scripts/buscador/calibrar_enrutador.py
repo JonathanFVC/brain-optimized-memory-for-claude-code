@@ -46,7 +46,7 @@ def evidencia(filas, marcas):
     mk = {m["id"]: m["marca"] for m in marcas}; ev = {}
     for f in filas:
         m = mk.get(f.get("id"))
-        if m is None: continue
+        if m is None or m == "prueba": continue  # «prueba» = búsqueda de prueba o comprobación: no es evidencia
         rid = f.get("regla") or regla_id(f.get("motivo", "")); ej = f.get("accion") or accion_original({"buscar": f.get("buscar"), "fuente": f.get("fuente")})
         if ej == "ambas" or m not in CUBRE[ej]: ev.setdefault(rid, []).append(m)
     return ev

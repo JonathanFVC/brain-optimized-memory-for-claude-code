@@ -44,7 +44,7 @@ def main():
         for path, l1, l2, enc, body, _ in filas:
             if path in vistos: continue
             vistos.add(path); n += 1; res = B.resumen(raiz, path) if n <= 2 else ""
-            print(f"{n}. {path}:L{l1}-L{l2} | {enc[:90]}" + (f"\n   ↳ {res}" if res else "") + f"\n   {B.fragmento(body, terminos, ocultar=a.ocultar)}")
+            print(f"{n}. {path}:L{l1}-L{l2} | {enc[:90]}" + (f"\n   ↳ {res}" if res else "") + f"\n   {B.con_marca(raiz, path, enc, body, terminos, a.ocultar)}")
             if n >= a.k: break
         if n == 0: print("Sin resultados.")
     print("→ Es un mapa: abre el rango citado (ruta:línea o sesión:línea), mira la fecha y verifica el estado vivo.")

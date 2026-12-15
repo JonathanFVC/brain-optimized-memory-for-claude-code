@@ -17,7 +17,7 @@ import unicodedata
 import zipfile
 from pathlib import Path
 
-VERSION = "3"
+VERSION = "4"   # 4: el alcance de la marca de vigencia lo dice la marca (TODA LA SECCIÓN), no su posición
 OMITIR_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv"}  # no se indexan (los entornos de Python traen miles de archivos de librerías que ensucian los resultados)
 TEXTO = {".md", ".py", ".sql", ".json", ".jsonl", ".csv", ".tsv", ".txt", ".sh", ".yml", ".yaml", ".html", ".js", ".patch",
          ".toml", ".ini", ".cfg", ""}
@@ -91,33 +91,80 @@ def leer_office(p):
         return "", f"[{p.suffix[1:]} ilegible: {type(e).__name__}]"
 
 
+# MARCA DE VIGENCIA (2026-12-14): lo viejo se queda como respaldo, marcado y con puntero a lo vigente.
+#   El ALCANCE lo dice la marca, nunca su posición (2026-12-14 18:4x: antes, una marca bajo un encabezado tachaba toda la sección
+#   sin decirlo y se tacharon secciones vigentes):
+#   «> ⚠️ **SUPERADO (AAAA-MM-DD):** <lo vigente en una frase>. Vigente en `<ruta>`.» en su propia línea → solo el renglón o viñeta
+#     que sigue (hasta la siguiente viñeta, fila, línea en blanco o encabezado), esté donde esté.
+#   «> ⚠️ **SUPERADO TODA LA SECCIÓN (AAAA-MM-DD):** …» (debajo del encabezado) → toda esa sección.
+#   «⚠️ **SUPERADO (…)**» dentro de un renglón (p. ej. una fila de tabla) → solo ese renglón.
+#   «> ⚠️ **SUPERADO EN PARTE (AAAA-MM-DD):** <qué cambió y dónde está lo vigente>» en las primeras 12 líneas (doc de ticket o
+#     historia que no se reescribe) → todos sus trozos llevan «[SUPERADO EN PARTE] » y al mostrarlos se antepone ese aviso.
+# Los trozos superados llevan «[SUPERADO] » al inicio del encabezado y, al mostrarlos, se antepone la línea de la marca, que dice qué es
+# lo vigente. No se bajan en el ranking (medido: castigarlos quita la única pista a lo vigente en 7 a 9 de 210 consultas).
+MARCA = re.compile(r"⚠️\s*\*\*SUPERAD[OA]", re.I)
+MARCA_SOLA = re.compile(r"^\s*>\s*⚠️\s*\*\*SUPERAD[OA]", re.I)
+INICIO_ITEM = re.compile(r"^\s*(?:[-*+]\s|\d+[.)]\s|\|)")
+TAG_SUP = "[SUPERADO] "
+TAG_PARTE = "[SUPERADO EN PARTE] "
+MARCA_PARTE = re.compile(r"⚠️\s*\*\*SUPERAD[OA] EN PARTE", re.I)
+MARCA_SECCION = re.compile(r"⚠️\s*\*\*SUPERAD[OA] TODA LA SECCI[OÓ]N", re.I)
+
+
+def es_marca(rx, l):
+    """La marca cuenta solo fuera de código en línea (`…`): los docs que explican el formato no quedan marcados."""
+    m = rx.match(l) if rx is MARCA_SOLA else rx.search(l)
+    return bool(m) and l[:m.start()].count("`") % 2 == 0 and "`" not in l[max(0, m.start() - 3):m.start()]
+
+
 def trozos_md(rel, texto):
     lineas = texto.splitlines()
     ruta, buf, enfence, out = [rel.rsplit("/", 1)[-1]], [], False, []
+    estado = {"sec": False, "blk": 0}   # sec: sección superada; blk: 0 normal, 1 tras marca sola (falta el renglón), 2 dentro del renglón
 
-    def cerrar():
+    def cerrar(sup=False):
         grupo, chars = [], 0
+        enc = (TAG_SUP if sup else "") + " › ".join(ruta[-3:])
         for n, l in buf + [(None, None)]:
             if n is None or (chars + len(l) > MAX_CHARS_MD and grupo):
                 t = "\n".join(x for _, x in grupo).strip()
                 if t:
-                    out.append((grupo[0][0], grupo[-1][0], " › ".join(ruta[-3:]), t))
+                    out.append((grupo[0][0], grupo[-1][0], enc, t))
                 grupo, chars = [], 0
             if n is not None:
                 grupo.append((n, l))
                 chars += len(l) + 1
 
+    contenido = 0   # renglones con texto desde el encabezado
     for n, l in enumerate(lineas, 1):
         if l.strip().startswith("```"):
             enfence = not enfence
         m = None if enfence else re.match(r"^(#{1,4})\s+(.*)", l)
         if m:
-            cerrar()
+            cerrar(estado["sec"] or estado["blk"] > 0)
             ruta = ruta[: len(m.group(1))] + [re.sub(r"\s*_\(.*?\)_", "", m.group(2)).strip()]
-            buf = [(n, l)]
-        else:
+            buf = [(n, l)]; estado.update(sec=False, blk=0); contenido = 0
+            continue
+        if enfence or estado["sec"]:
+            buf.append((n, l)); contenido += bool(l.strip()); continue
+        if es_marca(MARCA_SECCION, l):              # «TODA LA SECCIÓN», dicho en la marca: toda la sección
+            estado.update(sec=True, blk=0); buf.append((n, l)); contenido += 1; continue
+        if es_marca(MARCA_SOLA, l) and not es_marca(MARCA_PARTE, l):   # marca sola: solo el renglón que sigue, esté donde esté
+            if contenido or estado["blk"]: cerrar(estado["blk"] > 0); buf = []
+            buf.append((n, l)); estado["blk"] = 1; contenido += 1; continue   # sin contenido previo, el encabezado va con el renglón
+        if es_marca(MARCA, l) and not es_marca(MARCA_PARTE, l):   # marca dentro de un renglón: solo ese renglón
+            if contenido or estado["blk"]: cerrar(estado["blk"] > 0); buf = []
+            buf.append((n, l)); cerrar(True); buf = []; estado["blk"] = 0; contenido += 1; continue
+        if estado["blk"] == 1:                     # el renglón que sigue a la marca
             buf.append((n, l))
-    cerrar()
+            if l.strip(): estado["blk"] = 2
+            contenido += bool(l.strip()); continue
+        if estado["blk"] == 2 and (not l.strip() or INICIO_ITEM.match(l)):   # terminó el renglón superado
+            cerrar(True); buf = [(n, l)]; estado["blk"] = 0; contenido += bool(l.strip()); continue
+        buf.append((n, l)); contenido += bool(l.strip())
+    cerrar(estado["sec"] or estado["blk"] > 0)
+    if any(es_marca(MARCA_PARTE, l) for l in lineas[:12]):
+        out = [(l1, l2, enc if enc.startswith(TAG_SUP) else TAG_PARTE + enc, t) for l1, l2, enc, t in out]
     return out
 
 
@@ -309,6 +356,47 @@ def curado(raiz):
     return m, filas
 
 
+CASTIGO_SUP = float(os.environ.get("BUSCADOR_CASTIGO_SUPERADO", "1.0"))   # medido 2026-12-14: castigar (0.25 a 0.7) saca del top 5 el único trozo con el puntero a lo vigente; por defecto no se castiga
+ANTES = re.compile(r"\b(antes|anterior(es|mente)?|viej[oa]s?|historial|historico|superad[oa]s?|antecedentes?|como era|como estaba|original)\b")
+
+
+def pide_lo_anterior(pregunta):
+    """La pregunta pide la versión anterior o la historia: entonces lo superado no se castiga."""
+    return bool(ANTES.search(quitar_acentos(pregunta.lower())))
+
+
+def avisos_doc(raiz, rel):
+    """Avisos «SUPERADO EN PARTE» de las primeras 12 líneas del archivo (los muestra con cualquier trozo de ese documento)."""
+    try:
+        with open(Path(raiz) / rel, encoding="utf-8", errors="replace") as f:
+            ls = [next(f, "") for _ in range(12)]
+    except OSError:
+        return []
+    return [re.sub(r"^\s*>\s*", "", l).strip()[:260] for l in ls if es_marca(MARCA_PARTE, l)]
+
+
+def linea_marca(body):
+    for l in body.splitlines():
+        if es_marca(MARCA, l):
+            return re.sub(r"^\s*>\s*", "", l).strip()[:260]
+    return ""
+
+
+def con_marca(raiz, path, enc, body, terminos, ocultar=False):
+    """Texto a mostrar de un trozo: la marca de vigencia (o los avisos del doc) completa arriba y después el fragmento.
+    La marca sola y los avisos se quitan del texto del fragmento para que no salgan cortados («ERADO (…)»). La usan buscar.py y el
+    modo Profundo (buscar_todo_modelos.py)."""
+    mk = linea_marca(body) if enc.startswith(TAG_SUP) else ""
+    avisos = avisos_doc(raiz, path)[:2] if enc.startswith(TAG_PARTE) else []
+    cuerpo = body
+    if mk or avisos:
+        cuerpo = "\n".join(l for l in body.splitlines()
+                           if not (es_marca(MARCA_SOLA, l) or es_marca(MARCA_SECCION, l) or es_marca(MARCA_PARTE, l))) or body
+    fr_txt = fragmento(cuerpo, terminos, ocultar=ocultar)
+    mk = f"{mk}\n   " if mk and mk[:60] not in fr_txt else ""
+    return "".join(f"{x}\n   " for x in avisos) + mk + fr_txt
+
+
 def rankear(con, raiz, pregunta, clasico=False, peso_enc=None):
     """[(ruta, l1, l2, encabezado, cuerpo, puntaje)] del mejor al peor. clasico=True: ranking anterior (OR + penalizaciones)."""
     pe = PESO_ENC if peso_enc is None else peso_enc
@@ -335,6 +423,7 @@ def rankear(con, raiz, pregunta, clasico=False, peso_enc=None):
         return []
     pide = bool(re.search(r"contrase|password|credencial|clave|secret|token|usuari|permis|grant|\brol\b|cuenta|host|conexion|acceso",
                           quitar_acentos(pregunta.lower())))
+    pide_antes = pide_lo_anterior(pregunta)
     cred, idt = {}, [t.replace("_", "-") for t in fr] + [re.sub(r"[_.]", "-", c) for c in co]
     try:
         m, cf = curado(raiz)
@@ -357,6 +446,8 @@ def rankear(con, raiz, pregunta, clasico=False, peso_enc=None):
             if p == cp or p.startswith(cp.rstrip("/") + "/"):
                 mlt *= cm
                 break
+        if TAG_SUP in enc and not pide_antes:
+            mlt *= CASTIGO_SUP
         out.append((p, l1, l2, enc, body, s * mlt))
     out.sort(key=lambda r: r[5])
     return out
@@ -429,7 +520,7 @@ def main():
         if a.rutas:
             print(f"{n_out}. {path}:L{l1}-L{l2} | {enc[:70]}{res}")
         else:
-            print(f"{n_out}. {path}:L{l1}-L{l2} | {enc[:90]}{res}\n   {fragmento(body, terminos, ocultar=a.ocultar)}")
+            print(f"{n_out}. {path}:L{l1}-L{l2} | {enc[:90]}{res}\n   {con_marca(raiz, path, enc, body, terminos, a.ocultar)}")
     if n_out == 0:
         print("Sin resultados.")
 

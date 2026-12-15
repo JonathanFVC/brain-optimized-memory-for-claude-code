@@ -1,4 +1,4 @@
-"""Paso del instalador del brain (Clon2, 2026-12-09): conservar TODAS las conversaciones de Claude Code.
+"""Paso del instalador (2026-12-09): conservar TODAS las conversaciones de Claude Code.
 Claude Code borra al iniciar las conversaciones (~/.claude/projects/*/*.jsonl y sus carpetas) más viejas que `cleanupPeriodDays`
 (por defecto 30 días; mínimo 1; 0 da error de validación desde la v2.1.89; no existe un valor oficial de «nunca»).
 Este paso lo sube a 36500 días (100 años) en la configuración del usuario.

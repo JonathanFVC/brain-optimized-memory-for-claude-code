@@ -14,7 +14,7 @@
 - `.context/directivas-disparadores.tsv`: `fragmento del título<TAB>palabras` con las que se describe la situación (sube la afinidad).
 - `.context/directivas-historial.md`: texto superado, movido textual.
 - `.context/directivas-mapa.md`: **generado** (`directivas_buscador.py mapa`); no se edita ni se sube (está en `.gitignore`).
-- Memoria: `~/.claude/projects/<proyecto>/memory/` (ejemplos en `plantillas/memory/`), con `MEMORY.md` como índice.
+- Memoria: `~/.claude/projects/<proyecto>/memory/` (ejemplos en `plantillas/memory/`), con `MEMORY.md` como índice. **En tramos:** Claude Code solo carga las primeras 200 líneas (o 25 KB) de `MEMORY.md`; `directivas_buscador.py memoria --aplicar` deja en `MEMORY.md` (hasta 180 entradas) las reglas de trabajo (tipo `feedback` y `user`) y las memorias más usadas, y pasa el resto a `MEMORIA-2.md`, `MEMORIA-3.md`… (200 por archivo), que no se cargan solos: el hook busca en todas.
 
 ## Presupuesto de inyección (decisiones medidas)
 - **Por mensaje:** hasta 3 directivas y 2 memorias, 8,000 caracteres de directivas como máximo; **por sesión:** 60 mil caracteres de texto completo y después solo punteros; 90 mil en total y después el hook calla.
@@ -24,7 +24,7 @@
 - **Índice de memoria en forma corta:** `- archivo.md` en lugar de `- [archivo](archivo.md)`: la mitad de bytes con el mismo contenido (el nombre del archivo ya es el título).
 
 ## Comandos
-`directivas_buscador.py mapa` (regenera el mapa) · `hook` (lo usa Claude Code) · `buscar "texto"` (prueba a mano) · `guarda` (compara directivas contra el mapa y prueba el hook) · `memoria [--aplicar]` (normaliza `MEMORY.md`) · `evalmem` (mide la recuperación de memorias con `scripts/directivas-buscador/evaluacion/memoria_consultas.tsv`) · `actualizar antes|despues` (mecánica del protocolo).
+`directivas_buscador.py mapa` (regenera el mapa) · `hook` (lo usa Claude Code) · `buscar "texto"` (prueba a mano) · `guarda` (compara directivas contra el mapa y prueba el hook) · `memoria [--aplicar]` (normaliza `MEMORY.md` y lo reparte en tramos) · `evalmem` (mide la recuperación de memorias con `scripts/directivas-buscador/evaluacion/memoria_consultas.tsv`) · `actualizar antes|despues` (mecánica del protocolo).
 
 ## Cómo probarlo sin tocar tu sesión real
 `tests/smoke_test.py` arma un proyecto y sesiones sintéticas en una carpeta temporal y comprueba el mapa, el hook y la búsqueda. **Prueba siempre sobre copias:** abrir un índice real con otro modo lo vacía (se regenera, pero la prueba sale en ceros), y el hook guarda por sesión cuánto texto inyectó, así que pruébalo con un `session_id` distinto por mensaje.

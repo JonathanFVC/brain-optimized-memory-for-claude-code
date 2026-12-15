@@ -50,10 +50,13 @@ Sirve igual en ventas, legal, finanzas, marketing, operaciones o sistemas. El us
 3. ¿Hay alguna palabra de relleno? Quítala.
 4. ¿Cada palabra sale de lo que tienes a la vista? Si no, quítala.
 
-**Paso 8. Si entre los resultados no está claramente lo que buscas, haz una segunda consulta, y nada más.** Este paso es el que vuelve confiable la receta: con una sola consulta, el mismo modelo a veces acierta y a veces no; con la segunda, acierta casi siempre.
-- Usa OTROS nombres de lo mismo: la persona en vez del ticket, el error textual en vez del sistema, el nombre largo en vez de la sigla.
+**Paso 8. La segunda consulta: siempre si la pregunta es por cómo están las cosas hoy; en las demás, solo si no aparece lo que buscas.** Este paso es el que vuelve confiable la receta: con una sola consulta, el mismo modelo a veces acierta y a veces no; con la segunda, acierta casi siempre.
+- **Pregunta por el estado actual** (una regla o política vigente; un dato o configuración actual: qué sistema, qué cuenta, dónde vive algo, quién se encarga de qué; un proceso o costumbre vigente): haz la segunda consulta **siempre**, aunque la primera parezca traer la respuesta. Lo que cambió con el tiempo suele aparecer primero en su versión vieja, que parece una respuesta y se toma por buena. Lee los dos juegos de resultados mirando las fechas; si aparecen dos versiones, manda la más reciente y di que la otra quedó superada. **Si dudas de si la pregunta es por el estado actual, trátala como si lo fuera:** cuesta una búsqueda más.
+- **Cualquier otra pregunta** (qué pasó, qué se dijo, cuándo, por qué quedó así): haz la segunda consulta solo si entre los resultados no está claramente lo que buscas.
+- Usa OTROS nombres de lo mismo: la persona en vez del ticket, el error textual en vez del sistema, el nombre largo en vez de la sigla, el nombre nuevo en vez del viejo.
 - No repitas la primera con sinónimos.
 - Máximo 2 consultas por pedido.
+- _Medido por el autor (2026-12-14): revisando si la respuesta final traía la versión vigente, en 93 preguntas (21 de ellas reales) la segunda consulta en preguntas de estado actual subió de 58 % a 73 % sin empeorar 183 preguntas de control; leer más resultados de una sola consulta no ayudó, porque la versión nueva no salía en la primera búsqueda. Es orientación: mide con lo tuyo._
 
 ## Ejemplos
 
@@ -66,6 +69,7 @@ Sirve igual en ventas, legal, finanzas, marketing, operaciones o sistemas. El us
 | «¿te acuerdas de lo de Zafiro?» | Nada más | `Zafiro` (sola; no le agregues suposiciones como «proyecto» o «cliente») |
 | «sigue con PROJ-482» | El ticket se llama «Índice por estatus en la tabla de pedidos» | `PROJ-482 índice estatus tabla pedidos` |
 | «lo que vimos la semana pasada del inventario de Monterrey» | Nada más | `inventario Monterrey la semana pasada` (la fecha, copiada tal cual) |
+| «¿quién aprueba hoy los reembolsos?» | Nada más (es pregunta por el estado actual) | 1.ª `aprobación reembolsos responsable`; 2.ª, siempre: `política devoluciones autoriza gerente finanzas cambio` (otros nombres de lo mismo; si una dice «lo aprueba Marta» en marzo y otra «desde junio lo aprueba Finanzas», manda la de junio) |
 
 **Consulta mal hecha:** `recuerdas la conversación del tema de Ana 2026-12-09 por favor`. Tiene relleno («recuerdas», «conversación», «tema», «por favor»), la fecha de hoy (filtra a hoy y no encuentra lo de antes) y ningún nombre concreto además de Ana. Bien hecha: `Ana reporte ventas por sucursal`.
 

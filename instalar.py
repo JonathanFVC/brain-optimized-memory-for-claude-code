@@ -141,10 +141,10 @@ def a_windows(evento, h):
     if not m: return h
     raiz = "${CLAUDE_PROJECT_DIR}" if "CLAUDE_PROJECT_DIR" in m.group(1) else m.group(1); import shlex
     hw = {"type": "command", "command": PY, "args": ["-I", "-X", "utf8", f"{raiz}/scripts/buscador/hook_seguro.py"] + (["--callado"] if m.group(4) == ">/dev/null 2>&1" else []) + [f"{raiz}/{m.group(2)}", *shlex.split(m.group(3))]}
-    return {**hw, "async": True} if evento == "SessionStart" else hw
+    return {**hw, "async": True} if evento == "SessionStart" and m.group(4) == ">/dev/null 2>&1" else hw  # lo que imprime (recordatorio tras compactar) debe llegar a Claude: sin async
 if WIN: plantilla = {"hooks": {e: [{**g, "hooks": [a_windows(e, h) for h in g["hooks"]]} for g in gs] for e, gs in plantilla["hooks"].items()}}
 def firma(h):  # identifica nuestro hook por el script que corre y su primer argumento, en cualquiera de las dos formas
-    m = re.search(r"scripts/[\w-]+/(?!hook_seguro)[\w]+\.py\"?\s+\S*", " ".join([h.get("command", ""), *h.get("args", [])])); return m.group(0).replace('"', "") if m else None
+    m = re.search(r"scripts/[\w-]+/(?!hook_seguro)[\w]+\.py\"?(?:\s+\S*)?", " ".join([h.get("command", ""), *h.get("args", [])])); return m.group(0).replace('"', "") if m else None
 nuevo = json.loads(json.dumps(actual)); faltan = 0
 for evento, grupos in plantilla["hooks"].items():
     existentes = {firma(h) for g in nuevo.get("hooks", {}).get(evento, []) for h in g.get("hooks", [])}

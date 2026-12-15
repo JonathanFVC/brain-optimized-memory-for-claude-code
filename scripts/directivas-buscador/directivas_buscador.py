@@ -38,6 +38,15 @@ TOP_K_MEM = 2
 CAP_MEM = 1800        # caracteres de una memoria inyectada completa
 ABS_MIN_MEM = 6.0     # puntaje minimo de una memoria (se calibra con evaluacion/memoria_consultas.tsv)
 BONO_SLUG_MEM = 3.0   # por cada palabra del mensaje que está en el nombre (slug) de la memoria; solo memorias (2026-11-25)
+LIMITE_T1_MEM = 180   # entradas en MEMORY.md (tramo 1). Claude Code solo carga sus primeras 200 líneas o 25 KB; el margen deja lugar a las que se agregan entre reordenamientos (2026-12-14)
+LIMITE_TN_MEM = 200   # entradas por tramo que no se carga solo (MEMORIA-2.md, MEMORIA-3.md…)
+TIPOS_FIJOS_MEM = ("feedback", "user")  # reglas de trabajo: siempre en el tramo 1
+RX_TRAMO_MEM = re.compile(r"^MEMORIA-\d+\.md$")
+
+
+def es_indice_mem(fn):
+    """MEMORY.md (tramo 1, lo carga Claude Code) y MEMORIA-N.md (tramos que no se cargan solos) son índices, no memorias."""
+    return fn == "MEMORY.md" or bool(RX_TRAMO_MEM.match(fn))
 
 TOP_K = 3
 CAP_TEXTO = 6000      # caracteres de una directiva inyectada completa (2,600 hasta 2026-11-25: cortaba 14 de 88 directivas, entre ellas la 0 ter; ahora es una red de seguridad: la más larga mide 4,935 sin procedencia)
@@ -235,7 +244,7 @@ def cargar_memoria():
     except OSError:
         return us
     for fn in nombres:
-        if not fn.endswith(".md") or fn == "MEMORY.md":
+        if not fn.endswith(".md") or es_indice_mem(fn):
             continue
         try:
             t = open(os.path.join(MEM_DIR, fn), encoding="utf-8").read()
@@ -541,47 +550,118 @@ def evalmem(umbral=None):
 
 
 def compactar_memoria(aplicar=False):
-    """Deja MEMORY.md en forma CORTA (2026-11-25): «- archivo.md» por memoria (si el título difiere del nombre del archivo, «- archivo.md — título»), sin gancho: el hook trae el cuerpo de las afines.
-    Acepta la forma larga «- [titulo](archivo.md) — gancho» (la que escribe Claude por defecto) y la normaliza; verifica que la lista de archivos quede idéntica, mantiene una línea de formato al inicio
-    y reemplaza el archivo de forma atómica (temporal + os.replace)."""
-    ruta = os.path.join(MEM_DIR, "MEMORY.md")
-    texto = open(ruta, encoding="utf-8").read()
-    cab = "<!-- Formato corto: «- archivo.md» (título solo si difiere). Si agregas una memoria como «[título](archivo.md) — gancho», normaliza con: python3.12 -I scripts/directivas-buscador/directivas_buscador.py memoria --aplicar -->"
-    largo = re.compile(r"^- \[([^\]]+)\]\(([^)]+)\)(?: — .*)?$")
-    corto = re.compile(r"^- ([^\s\[\]()]+\.md)(?: — .*)?$")
+    """Índice de memorias EN TRAMOS (2026-12-14).
+    Claude Code solo carga las primeras 200 líneas (o 25 KB) de MEMORY.md. MEMORY.md = tramo 1: las reglas de trabajo (tipo feedback/user)
+    y, hasta LIMITE_T1_MEM entradas, las demás memorias más inyectadas por el hook (estado por sesión en ESTADO_DIR) y, a igualdad, las más
+    recientes. El resto va a MEMORIA-2.md, MEMORIA-3.md… (LIMITE_TN_MEM por archivo), que no se cargan solos; el hook busca en TODAS.
+    Formato corto «- archivo.md» (título solo si difiere); acepta la forma larga «- [título](archivo.md) — gancho» y líneas con varias memorias.
+    Verifica que cada archivo de memoria quede exactamente una vez, el tope de líneas y bytes, y escribe de forma atómica (temporal + os.replace).
+    Corre solo al iniciar sesión (SessionStart) y en «actualizar despues»; a mano: directivas_buscador.py memoria [--aplicar]."""
+    import collections
+    link = re.compile(r"\[([^\]]+)\]\(([^)\s]+\.md)\)")
+    suelto = re.compile(r"(?<![\w.\-/(])([\w.\-]+\.md)\b")
+    existentes = sorted(os.listdir(MEM_DIR))
+    tramos_viejos = sorted([f for f in existentes if RX_TRAMO_MEM.match(f)], key=lambda f: int(re.findall(r"\d+", f)[0]))
+    archivos = {f for f in existentes if f.endswith(".md") and not es_indice_mem(f)}
+    titulo, orden = {}, []
 
-    def refs(s):
-        r = []
-        for l in s.split("\n"):
-            m = largo.match(l)
-            if m: r.append(m.group(2))
-            else:
-                m = corto.match(l)
-                if m: r.append(m.group(1))
-        return r
-    out = []
-    for l in texto.split("\n"):
-        if l.startswith("<!-- Formato corto"):
+    def anota(f, t):
+        if f in archivos and f not in titulo:
+            titulo[f] = (t or "").strip()
+            orden.append(f)
+    textos = {}
+    for fn in ["MEMORY.md"] + tramos_viejos:
+        try:
+            textos[fn] = open(os.path.join(MEM_DIR, fn), encoding="utf-8").read()
+        except OSError:
+            textos[fn] = ""
+        for l in textos[fn].split("\n"):
+            if not l.startswith("- "):
+                continue
+            cuerpo = l[2:]
+            enl = link.findall(cuerpo)
+            resto = link.sub(" ", cuerpo)
+            izq, _, der = resto.partition(" — ")
+            sueltos = [f for f in suelto.findall(izq) if not es_indice_mem(f)]
+            for t, f in enl:
+                anota(f, t)
+            for f in sueltos:
+                anota(f, der if not enl else "")
+    nuevos = sorted(archivos - set(orden), key=lambda f: os.path.getmtime(os.path.join(MEM_DIR, f)))
+    for f in nuevos:
+        anota(f, "")
+
+    def tipo(f):
+        try:
+            t = open(os.path.join(MEM_DIR, f), encoding="utf-8").read(1500)
+        except OSError:
+            return ""
+        m = re.search(r"^\s*type:\s*(\w+)", t, re.M)
+        return m.group(1) if m else ""
+    uso, sesiones = collections.Counter(), 0
+    for fj in glob.glob(os.path.join(ESTADO_DIR, "*.json")):
+        try:
+            d = json.load(open(fj, encoding="utf-8"))
+        except Exception:
             continue
-        m = largo.match(l)
-        if m:
-            tit, arch = m.group(1), m.group(2)
-            out.append(f"- {arch}" if tit == arch[:-3] else f"- {arch} — {tit}")
-        else:
-            out.append(l)
-    nuevo = cab + "\n" + "\n".join(out)
-    if refs(texto) != refs(nuevo):
-        print("ABORTA: la lista de archivos no coincide"); return 1
-    archivos = {f for f in os.listdir(MEM_DIR) if f.endswith(".md") and f != "MEMORY.md"}
-    enlaces = set(refs(nuevo))
-    print(f"MEMORY.md: {len(texto.encode())} -> {len(nuevo.encode())} bytes (~{len(texto.encode())//3} -> ~{len(nuevo.encode())//3} tokens); entradas {len(refs(nuevo))}; "
-          f"archivos de memoria sin entrada: {sorted(archivos - enlaces)}; entradas sin archivo: {sorted(enlaces - archivos)}")
-    if aplicar and nuevo != texto:
-        tmp = ruta + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            f.write(nuevo)
-        os.replace(tmp, ruta)
-        print("aplicado")
+        sesiones += 1
+        for k in (d.get("v") or []) if isinstance(d, dict) else []:
+            if isinstance(k, str) and k.startswith("m:"):
+                uso[k[2:]] += 1
+    mt = {f: os.path.getmtime(os.path.join(MEM_DIR, f)) for f in orden}
+    tp = {f: tipo(f) for f in orden}
+    clave = lambda f: (-uso[f], -mt[f])
+    fijas = sorted([f for f in orden if tp[f] in TIPOS_FIJOS_MEM], key=clave)
+    otras = sorted([f for f in orden if tp[f] not in TIPOS_FIJOS_MEM], key=clave)
+    en_t1 = set((fijas + otras)[:LIMITE_T1_MEM])
+    t1 = [f for f in orden if f in en_t1]
+    resto = [f for f in orden if f not in en_t1]
+    grupos = [resto[i:i + LIMITE_TN_MEM] for i in range(0, len(resto), LIMITE_TN_MEM)]
+    nombres_t = [f"MEMORIA-{i + 2}.md" for i in range(len(grupos))]
+
+    def linea(f):
+        t = re.sub(r"\s+", " ", titulo.get(f, "")).strip()
+        if len(t) > 150:
+            t = t[:149].rstrip() + "…"
+        return f"- {f}" if not t or t in (f, f[:-3]) else f"- {f} — {t}"
+    cab1 = ("<!-- Índice EN TRAMOS (2026-12-14): Claude Code solo carga las primeras 200 líneas de este archivo. Aquí van las reglas de trabajo "
+            "(feedback/user) y las memorias más usadas; el resto está en MEMORIA-2.md y siguientes, que NO se cargan solos. El hook busca en TODAS. "
+            "Formato corto «- archivo.md» (título solo si difiere). Si agregas una memoria, ponla aquí en cualquier forma: se reacomoda sola al iniciar "
+            "sesión o con: python3 -I scripts/directivas-buscador/directivas_buscador.py memoria --aplicar -->")
+    salida = {"MEMORY.md": cab1 + "\n" + "\n".join(linea(f) for f in t1)}
+    if nombres_t:
+        salida["MEMORY.md"] += "\n- " + ", ".join(nombres_t) + " — más memorias (tramos que no se cargan solos): si la que buscas no está en esta lista, ábrelo"
+    for n, g in zip(nombres_t, grupos):
+        cab = (f"<!-- {n[:-3]}: tramo del índice de memorias que NO se carga solo al iniciar sesión (Claude Code solo carga MEMORY.md). "
+               "Ábrelo cuando una memoria no esté en MEMORY.md; el hook de directivas busca en todas. Lo genera "
+               "directivas_buscador.py memoria --aplicar: no lo edites a mano (los cambios se reacomodan). -->")
+        salida[n] = cab + "\n" + "\n".join(linea(f) for f in g)
+    salida = {k: v + "\n" for k, v in salida.items()}
+    todas = t1 + [f for g in grupos for f in g]
+    lin1 = salida["MEMORY.md"].count("\n")
+    b1 = len(salida["MEMORY.md"].encode())
+    print(f"memorias: {len(archivos)}  fijas (feedback/user): {len(fijas)}  otras: {len(otras)}  uso medido en {sesiones} sesiones del hook")
+    print(f"MEMORY.md: {len(t1)} entradas, {lin1} líneas, {b1} bytes (antes {textos['MEMORY.md'].count(chr(10))} líneas, {len(textos['MEMORY.md'].encode())} bytes)"
+          + "".join(f"; {n}: {len(g)} entradas" for n, g in zip(nombres_t, grupos)))
+    if len(todas) != len(set(todas)) or set(todas) != archivos:
+        print(f"ABORTA: cobertura distinta (duplicadas {len(todas) - len(set(todas))}, faltan {sorted(archivos - set(todas))}, sobran {sorted(set(todas) - archivos)})"); return 1
+    if lin1 > 200 or b1 > 25000:
+        print("ABORTA: MEMORY.md rebasaría el tope de carga (200 líneas o 25 KB)"); return 1
+    obsoletos = [f for f in tramos_viejos if f not in salida]
+    cambia = any(textos.get(k) != v for k, v in salida.items()) or bool(obsoletos)
+    print("sin cambios" if not cambia else ("cambios listos (usa --aplicar)" if not aplicar else "aplicando"))
+    if aplicar and cambia:
+        for k, v in salida.items():
+            if textos.get(k) == v:
+                continue
+            ruta = os.path.join(MEM_DIR, k)
+            tmp = ruta + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                fh.write(v)
+            os.replace(tmp, ruta)
+        for f in obsoletos:
+            os.remove(os.path.join(MEM_DIR, f))
+        print("aplicado" + (f"; tramos quitados: {obsoletos}" if obsoletos else ""))
     return 0
 
 
@@ -635,6 +715,13 @@ def guarda():
         humo = f"HOOK FALLA ({e})"
     errs = os.path.join(ESTADO_DIR, "errores.log")
     print(f"  prueba de humo: {humo}; errores registrados: {sum(1 for _ in open(errs)) if os.path.exists(errs) else 0}")
+    try:   # marcas de vigencia «SUPERADO» en la carpeta: alcance y problemas (informativo; no cambia el resultado de guarda)
+        rv = subprocess.run([sys.executable, "-I", os.path.join(RAIZ, "scripts", "buscador", "vigencia_revisar.py"), "--verificar", "--resumen"],
+                            capture_output=True, text=True, timeout=120)
+        for l in (rv.stdout or rv.stderr or "sin salida").splitlines()[:12]:
+            print("  " + l.strip().replace("Vigencia (verificar):", "vigencia:"))
+    except Exception as e:
+        print(f"  vigencia: no se pudo revisar ({e})")
     print(f"directivas: {len(unidades)}  filas del mapa: {filas}  mapa {'al dia' if not mapa_desactualizado() else 'DESACTUALIZADO'}  -> {'OK' if ok else 'DESFASE'}")
     return 0 if ok else 1
 

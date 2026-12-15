@@ -2,7 +2,9 @@
 Uso: python3.12 -I scripts/buscador/buscar_todo.py "<pregunta>" [-k 3] [--excluir UUID ...] [--urgente|--ligero] [--solo carpeta|conversaciones]
 Con --auto: la entrada es la CONSULTA que Claude reescribió con la receta (00B); el enrutador (enrutar_busqueda.decidir_consulta) decide la fuente y el tamaño (carpeta 2 o 3, conversaciones 5)
 y siempre busca si queda algo buscable (desde 2026-12-10: antes descartaba consultas de 1 o 2 palabras y las que nombraban Slack, ALTER o instalar). Con --mensaje decide sobre un mensaje crudo
-(si buscar, en qué fuente, cuántos resultados y si es urgente; reglas de docs/criterio-busqueda.md). Con --explica solo muestra la decisión, sin buscar."""
+(si buscar, en qué fuente, cuántos resultados y si es urgente; reglas de docs/criterio-busqueda.md). Con --explica solo muestra la decisión, sin buscar.
+Con --prueba la búsqueda corre pero no se registra (comprobaciones y pruebas: no cuentan ni piden marca). Cada búsqueda registrada guarda la conversación que la lanzó
+(CLAUDE_CODE_SESSION_ID) para que el hook marcas_pendientes.py recuerde las que faltan por marcar, también después de compactar (2026-12-11)."""
 import datetime, hashlib, json, os, re, subprocess, sys, time
 from pathlib import Path
 
@@ -11,6 +13,9 @@ sys.path.insert(0, str(AQUI)); import buscar_sesiones as bs  # solo para reutili
 
 
 DATOS = HOME / "uso"; USO = DATOS / "uso_enrutador.jsonl"; MARCAS = DATOS / "uso_enrutador_marcas.jsonl"; ULTIMA = DATOS / "uso_enrutador_ultima.json"; INFORME = DATOS / "informe_criterios.md"
+PRUEBA = False  # --prueba: la búsqueda corre pero no se registra
+MARCAS_VALIDAS = ("v1", "v2", "ambas", "ninguna", "prueba")  # «prueba» descarta una búsqueda ya registrada (comprobación o prueba): no cuenta en el informe ni en la calibración
+CON_VALOR = {"-k", "--k-conv", "--solo", "--id"}; SESION = re.compile(r"^[0-9a-f]{8}(-[0-9a-f-]*)?$")
 # REGISTRO LOCAL en segundo plano: una fila por búsqueda con la decisión del enrutador y los IDENTIFICADORES de lo mostrado; nunca el texto del mensaje ni el de las conversaciones.
 
 
@@ -38,22 +43,30 @@ def resultados(out):
 
 
 def registrar(msg, d, out=""):
+    if PRUEBA: print("[registro] búsqueda de prueba: no se registra ni pide marca", file=sys.stderr); return
     try:
         ahora = datetime.datetime.now(); cid = ahora.strftime("%Y%m%dT%H%M%S") + "-" + hashlib.sha1((msg + ahora.isoformat()).encode()).hexdigest()[:4]
         _anexar(USO, {"id": cid, "ts": ahora.isoformat(timespec="seconds"), "buscar": d["buscar"], "fuente": d["fuente"], "k": d["k"], "rutas": d["rutas"], "urgente": d["urgente"], "refs": d["refs"], "motivo": d["motivo"], "regla": d.get("regla"), "original": d.get("original"), "accion": d.get("accion"), "sondeo": d.get("sondeo", False),
-                      "tokens": d["tokens_aprox"], "largo": len(msg), "lineas": msg.count("\n") + 1, "resultados": resultados(out)})
+                      "sesion": os.environ.get("CLAUDE_CODE_SESSION_ID"), "tokens": d["tokens_aprox"], "largo": len(msg), "lineas": msg.count("\n") + 1, "resultados": resultados(out)})
         ULTIMA.write_text(json.dumps({"id": cid, "fuente": d["fuente"]}), encoding="utf-8"); os.chmod(ULTIMA, 0o600)
         print(f"[registro] búsqueda {cid} (para marcarla: --marca v1|v2|ambas|ninguna <tarea> --id {cid})", file=sys.stderr)
         if len(_filas(USO)) % 25 == 0: informe()  # informe automático cada 25 mensajes
     except OSError: pass  # el registro nunca debe romper la búsqueda
 
 
+def _propias():
+    """Búsquedas registradas por ESTA conversación (CLAUDE_CODE_SESSION_ID)."""
+    ses = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    return [x for x in _filas(USO) if x.get("sesion") == ses] if ses else []
+
+
 def marcar(marca, etiqueta="", cid=None):
-    if marca not in ("v1", "v2", "ambas", "ninguna"): return "Marca inválida: usa v1, v2, ambas o ninguna (qué fuente aportó a la tarea)."
+    if marca not in MARCAS_VALIDAS: return "Marca inválida: usa v1, v2, ambas o ninguna (qué fuente aportó a la tarea), o prueba (búsqueda de prueba o comprobación: no cuenta)."
     if cid:  # una conversación puede traer varias tareas: la marca se ata a la búsqueda indicada (id completo o su inicio); si no, a la última
         hit = [x for x in _filas(USO) if x["id"].startswith(cid)]
         if len(hit) != 1: return f"No encuentro una sola búsqueda con id «{cid}» ({len(hit)} coincidencias)."
         u = {"id": hit[0]["id"], "fuente": hit[0]["fuente"]}
+    elif _propias(): p = _propias()[-1]; u = {"id": p["id"], "fuente": p["fuente"]}  # sin --id: la última de ESTA conversación, no la de otra abierta a la vez
     elif not ULTIMA.exists(): return "No hay una búsqueda reciente que marcar."
     else: u = json.loads(ULTIMA.read_text(encoding="utf-8"))
     _anexar(MARCAS, {"id": u["id"], "marca": marca, "tarea": etiqueta[:80], "ts": datetime.datetime.now().isoformat(timespec="seconds")})
@@ -63,7 +76,8 @@ def marcar(marca, etiqueta="", cid=None):
 def informe():
     from collections import Counter, defaultdict
     import enrutar_busqueda as E; ambas = E.costo("ambas", 3, E.K_CONV)  # costo de buscar siempre en las dos (3 archivos y 5 conversaciones)
-    f = [x for x in _filas(USO)]; mk = {m["id"]: m["marca"] for m in _filas(MARCAS)}
+    pr = {m["id"] for m in _filas(MARCAS) if m["marca"] == "prueba"}  # las búsquedas de prueba no cuentan
+    f = [x for x in _filas(USO) if x["id"] not in pr]; mk = {m["id"]: m["marca"] for m in _filas(MARCAS) if m["marca"] != "prueba"}
     if not f: return "Sin registro todavía (se llena con --auto)."
     L = [f"# Informe de criterios del enrutador _(generado {time.strftime('%Y-%m-%d %H:%M')}; solo señales, sin texto de mensajes)_", ""]
     por = Counter((x["fuente"] or "no busca") for x in f); tok = sum(x["tokens"] for x in f)
@@ -93,6 +107,17 @@ def informe():
     INFORME.write_text("\n".join(L) + "\n", encoding="utf-8"); os.chmod(INFORME, 0o600); return "\n".join(L)
 
 
+def _consulta_primero(args):
+    """Con --auto o --explica la consulta va primero; si vienen antes las banderas (--auto "…"), se reordena en vez de fallar con «usage» (pasó el 10 y 11-dic, con 2 a 4 reintentos)."""
+    if not args or not args[0].startswith("-") or not ({"--auto", "--explica"} & set(args)) or args[0] in ("--marca", "--informe", "--calibracion", "--borrar-uso-enrutador"): return args
+    excluir = False
+    for i, x in enumerate(args):
+        if x.startswith("-"): excluir = x == "--excluir"; continue
+        if args[i - 1] in CON_VALOR or (excluir and SESION.match(x)): continue
+        return [x] + args[:i] + args[i + 1:]
+    return args
+
+
 def ejecutar(cmd, env=None, msg=None, d=None):
     r = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, text=True); sys.stdout.write(r.stdout)
     if d is not None and r.returncode == 0: registrar(msg, d, r.stdout)
@@ -100,7 +125,8 @@ def ejecutar(cmd, env=None, msg=None, d=None):
 
 
 def main():
-    args = sys.argv[1:]
+    global PRUEBA
+    args = sys.argv[1:]; PRUEBA = "--prueba" in args; args = _consulta_primero([x for x in args if x != "--prueba"])
     msg = d = None
     if args[:1] == ["--informe"]: print(informe()); return 0
     if args[:1] == ["--calibracion"]:

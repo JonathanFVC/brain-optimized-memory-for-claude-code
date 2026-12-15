@@ -16,6 +16,15 @@
             "command": "python3 -I \"${CLAUDE_PROJECT_DIR:-$PWD}/scripts/buscador/descubrir_contexto.py\" --guardar --cada 6 >/dev/null 2>&1 || true"
           }
         ]
+      },
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${CLAUDE_PROJECT_DIR:-$PWD}/scripts/buscador/marcas_pendientes.py\" 2>/dev/null || true"
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -24,6 +33,10 @@
           {
             "type": "command",
             "command": "python3 -I \"${CLAUDE_PROJECT_DIR:-$PWD}/scripts/directivas-buscador/directivas_buscador.py\" hook 2>/dev/null || true"
+          },
+          {
+            "type": "command",
+            "command": "python3 -I \"${CLAUDE_PROJECT_DIR:-$PWD}/scripts/buscador/marcas_pendientes.py\" 2>/dev/null || true"
           }
         ]
       }
