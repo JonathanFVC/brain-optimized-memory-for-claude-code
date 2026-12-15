@@ -34,6 +34,8 @@ Before running anything tell me your plan and ask me for confirmation before any
 
 **Paso 4 · Aplicar:** el mismo comando + `--aplicar`. Debe terminar en «🟢 Instalación completa y verificada». Si no, detente y muestra las fallas.
 
+**Si ya estaba instalado:** los mismos pasos 3 y 4 lo actualizan y migran, con respaldo, lo que cambió de nombre (desde 2026-12-15, «marca» → «etiqueta»); el plan dice qué.
+
 **Paso 5 · Modelos (solo Profundo o Máximo, con confirmación porque descarga):** corre los comandos que imprimió el instalador (`preparar_profundo.py`, `preparar_maximo.py` y `verificar_aislamiento.py`, que debe decir «AISLADO: todo en orden»). Si dice que no a la descarga, queda en Ultra ligero y funciona igual.
 
 **Paso 6 · Personaliza con el usuario:** las reglas de `.context/directivas.md` son de ejemplo y ficticias. Pregúntale 3 cosas que quiera que siempre hagas o nunca hagas en su área, escríbelas en el mismo formato del archivo (Cuándo / Haz / Límite) y corre `<py> -I scripts/directivas-buscador/directivas_buscador.py mapa`.
@@ -59,6 +61,8 @@ Before running anything tell me your plan and ask me for confirmation before any
 **Step 3 · Plan:** from this folder, `<py> instalar.py --proyecto "<project folder>" --nivel <ultraligero|profundo|maximo>` (add `--sin-retencion` only if they said NO to keeping conversations). It changes nothing; **show the list as is and ask for confirmation.**
 
 **Step 4 · Apply:** same command + `--aplicar`. It must end with «🟢 Instalación completa y verificada»; otherwise stop and show the failures.
+
+**If it was already installed:** steps 3 and 4 update it and migrate, with backups, what was renamed (since 2026-12-15, «marca» → «etiqueta»); the plan says what.
 
 **Step 5 · Models (Deep/Maximum only, with confirmation):** run the commands the installer printed; `verificar_aislamiento.py` must say «AISLADO: todo en orden». If they decline the download, it stays Ultra light and works.
 

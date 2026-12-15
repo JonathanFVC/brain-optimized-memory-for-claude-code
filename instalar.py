@@ -2,6 +2,7 @@
 - Sin red y sin sudo. Por defecto SOLO muestra el plan; con --aplicar lo ejecuta.
 - Nunca reemplaza un archivo tuyo: si ya existe, deja un respaldo «.bak-<fecha>» y mezcla.
 - Se puede correr varias veces: lo que ya está, no se repite.
+- Si ya estaba instalada una versión anterior, la actualiza y migra lo que cambió de nombre (registro, hook, bloque de CLAUDE.md), con respaldo.
 - Conserva tus conversaciones: sube `cleanupPeriodDays` (Claude Code borra a los 30 días por defecto); se salta con --sin-retencion.
 - Los modelos (niveles profundo y máximo, ≈ 2 GB) NO se descargan aquí: al final dice el comando, que se corre con tu confirmación.
 - Primero DESCUBRE dónde están tus conversaciones y tu contexto (proyectos, sesiones «Local» de la app sin carpeta, carpeta personal,
@@ -14,6 +15,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent; PY = sys.executable; HOY = f"{datetime.datetime.now():%Y%m%d-%H%M%S}"
 MARCA_INI, MARCA_FIN = "<!-- memoria-local: inicio -->", "<!-- memoria-local: fin -->"
 SKILLS = ("buscar-conversaciones", "trazabilidad", "actualizar-directivas", "ajustar-enrutador")
+VIEJO = re.compile(r"--marca\b|marcas_pendientes|uso_enrutador_marcas")  # nombres de antes de 2026-12-15, cuando «marca» pasó a llamarse «etiqueta»
 ap = argparse.ArgumentParser(allow_abbrev=False, description=__doc__.splitlines()[0])
 ap.add_argument("--proyecto"); ap.add_argument("--global", dest="glob", action="store_true", help="sin carpeta fija: buscador, skill, CLAUDE.md y hook a nivel de usuario");
 ap.add_argument("--fuentes", default="todas", choices=["todas", "proyecto"]);
@@ -122,14 +124,46 @@ for s in SK:
     if estado != "ya está igual": accion(f"copiar skill {s} → {d}/ [{estado}]", copiar_dir(REPO / "skills" / s, d))
 for f in ("criterio-busqueda.md", "seguridad-y-privacidad.md", "receta-consulta-buscador.md"):
     if not (P / "docs" / f).exists(): accion(f"copiar docs/{f}" + (f" → {P}/docs/" if G else ""), lambda f=f: ((P / "docs").mkdir(parents=True, exist_ok=True), shutil.copy2(REPO / "docs" / f, P / "docs" / f)))
+    elif VIEJO.search((P / "docs" / f).read_text(encoding="utf-8", errors="replace")): accion(f"actualizar docs/{f} (es la de una versión anterior, con «--marca»; con respaldo)", lambda f=f: (respaldar(P / "docs" / f), shutil.copy2(REPO / "docs" / f, P / "docs" / f)))
+# 1 bis. si ya estaba instalada una versión anterior: lo que cambió de nombre (2026-12-15: «marca» pasó a «etiqueta»); todo con respaldo
+for r_ in ("scripts/buscador/marcas_pendientes.py",):
+    if (P / r_).exists():
+        def retirar(r_=r_):
+            b = P / f"{r_.rsplit('/', 1)[0]}.bak-{HOY}"; b.mkdir(parents=True, exist_ok=True)  # copiar_dir ya respaldó ahí la carpeta entera; dentro de ella no se deja nada (la verificación final la compara con el repo)
+            if not (b / Path(r_).name).exists(): shutil.copy2(P / r_, b / Path(r_).name); respaldos.append(str(b / Path(r_).name))
+            (P / r_).unlink()
+        accion(f"retirar {r_} (ahora es etiquetas_pendientes.py; con respaldo)", retirar)
+REG_VIEJO, REG_NUEVO = ML / "uso/uso_enrutador_marcas.jsonl", ML / "uso/uso_enrutador_etiquetas.jsonl"
+if REG_VIEJO.exists():
+    def migrar_registro():
+        def leer(p):
+            filas = []
+            for l in (p.read_text(encoding="utf-8").splitlines() if p.exists() else []):
+                try: filas.append(json.loads(l))
+                except json.JSONDecodeError: pass
+            return filas
+        nuevas = leer(REG_NUEVO); ya = {json.dumps(x, sort_keys=True) for x in nuevas}
+        viejas = [{("etiqueta" if k == "marca" else k): v for k, v in x.items()} for x in leer(REG_VIEJO)]
+        filas = [x for x in viejas if json.dumps(x, sort_keys=True) not in ya] + nuevas  # las de antes primero: quedan en orden de tiempo
+        for p in (REG_VIEJO, REG_NUEVO):
+            if p.exists(): respaldar(p)
+        tmp = REG_NUEVO.with_name(REG_NUEVO.name + ".tmp"); tmp.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in filas), encoding="utf-8")
+        os.chmod(tmp, 0o600); os.replace(tmp, REG_NUEVO); REG_VIEJO.unlink()
+    accion(f"migrar tu registro de uso: {REG_VIEJO.name} → {REG_NUEVO.name} (el campo «marca» pasa a «etiqueta»; con respaldo)", migrar_registro)
 if G: pass  # sin carpeta fija no hay directivas de proyecto: solo el buscador
-elif (P / ".context/directivas.md").exists(): avisos.append("🟢 Ya tienes .context/directivas.md: no se toca (las de ejemplo están en .context/ de este repo, por si quieres agregar alguna).")
+elif (P / ".context/directivas.md").exists():
+    avisos.append("🟢 Ya tienes .context/directivas.md: no se toca (las de ejemplo están en .context/ de este repo, por si quieres agregar alguna).")
+    if VIEJO.search((P / ".context/directivas.md").read_text(encoding="utf-8", errors="replace")): avisos.append("🟡 Tu .context/directivas.md todavía dice «--marca»: ahora es «--etiqueta» (buscar_todo.py --etiqueta v1|v2|ambas|ninguna|prueba <tarea>). No se toca porque es tuyo: cámbialo tú o pídeselo a Claude.")
 else: accion("copiar .context/ de ejemplo (directivas ficticias: edítalas a tu área)", lambda: shutil.copytree(REPO / ".context", P / ".context", dirs_exist_ok=True, ignore=shutil.ignore_patterns("directivas-mapa.md")))
 # 2. CLAUDE.md
 cm = (CC / "CLAUDE.md") if G else (P / "CLAUDE.md"); bloque = (REPO / "plantillas/CLAUDE-global.md").read_text(encoding="utf-8").replace("{BRAIN}", str(P)).replace("{PY}", PY) if G else (REPO / "plantillas/CLAUDE.md").read_text(encoding="utf-8")
 if not cm.exists(): accion(f"crear {cm} desde la plantilla", lambda: cm.parent.mkdir(parents=True, exist_ok=True) or cm.write_text(f"{MARCA_INI}\n{bloque.rstrip()}\n{MARCA_FIN}\n", encoding="utf-8"))
 elif MARCA_INI not in cm.read_text(encoding="utf-8"):
     accion("agregar al final de tu CLAUDE.md el bloque de la memoria local (con respaldo)", lambda: (respaldar(cm), cm.write_text(cm.read_text(encoding="utf-8").rstrip() + f"\n\n{MARCA_INI}\n{bloque.rstrip()}\n{MARCA_FIN}\n", encoding="utf-8")))
+else:  # ya tiene el bloque: si no es el de esta versión, se cambia SOLO lo que está entre el inicio y el fin del bloque (lo tuyo de fuera no se toca)
+    _t = cm.read_text(encoding="utf-8"); _i = _t.index(MARCA_INI) + len(MARCA_INI); _j = _t.find(MARCA_FIN, _i)
+    if _j != -1 and _t[_i:_j].strip() != bloque.strip():
+        accion(f"actualizar el bloque de la memoria local en {cm} (es el de una versión anterior; lo de fuera del bloque no se toca; con respaldo)", lambda: (respaldar(cm), cm.write_text(_t[:_i] + f"\n{bloque.rstrip()}\n" + _t[_j:], encoding="utf-8")))
 # 3. hooks en .claude/settings.json (con el intérprete absoluto)
 plantilla = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": f'"{PY}" -I "{P}/scripts/buscador/buscar_sesiones.py" "" --stats >/dev/null 2>&1 || true'},
                                                     {"type": "command", "command": f'"{PY}" -I "{P}/scripts/buscador/descubrir_contexto.py" --guardar --cada 6 >/dev/null 2>&1 || true'}]}]}} if G else \
@@ -146,17 +180,27 @@ if WIN: plantilla = {"hooks": {e: [{**g, "hooks": [a_windows(e, h) for h in g["h
 def firma(h):  # identifica nuestro hook por el script que corre y su primer argumento, en cualquiera de las dos formas
     m = re.search(r"scripts/[\w-]+/(?!hook_seguro)[\w]+\.py\"?(?:\s+\S*)?", " ".join([h.get("command", ""), *h.get("args", [])])); return m.group(0).replace('"', "") if m else None
 nuevo = json.loads(json.dumps(actual)); faltan = 0
+def de_antes(h): return any("marcas_pendientes.py" in str(x).replace("\\", "/") for x in [h.get("command", ""), *h.get("args", [])])  # hook de una versión anterior (ahora etiquetas_pendientes.py)
+quitados = 0
+for evento, gs in list(nuevo.get("hooks", {}).items()):
+    limpio = []
+    for g in gs:
+        hs = g.get("hooks", []); quedan = [h for h in hs if not de_antes(h)]; quitados += len(hs) - len(quedan)
+        if quedan or not hs: limpio.append(g if len(quedan) == len(hs) else {**g, "hooks": quedan})
+    if limpio or not gs: nuevo["hooks"][evento] = limpio
+    else: del nuevo["hooks"][evento]
 for evento, grupos in plantilla["hooks"].items():
     existentes = {firma(h) for g in nuevo.get("hooks", {}).get(evento, []) for h in g.get("hooks", [])}
     for g in grupos:
         hs = [h for h in g["hooks"] if firma(h) and firma(h) not in existentes]
         if hs: nuevo.setdefault("hooks", {}).setdefault(evento, []).append({**g, "hooks": hs}); faltan += len(hs)
-if faltan:
+if faltan or quitados:
     def fn():
         sj.parent.mkdir(parents=True, exist_ok=True)
         if sj.exists(): respaldar(sj)
         tmp = sj.with_suffix(".json.tmp"); tmp.write_text(json.dumps(nuevo, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"); json.loads(tmp.read_text(encoding="utf-8")); os.replace(tmp, sj)
-    accion(f"agregar {faltan} hook" + ("" if faltan == 1 else "s") + (" (SessionStart: indexar y revisar el mapa de lugares al abrir)" if G else " (SessionStart y UserPromptSubmit)") + f" a {sj} sin borrar los tuyos" + (" (con respaldo)" if sj.exists() else ""), fn)
+    accion((f"agregar {faltan} hook" + ("" if faltan == 1 else "s") + (" (SessionStart: indexar y revisar el mapa de lugares al abrir)" if G else " (SessionStart y UserPromptSubmit)") + f" a {sj} sin borrar los tuyos" if faltan else f"actualizar {sj}")
+           + (f"; quitar {quitados} hook" + ("" if quitados == 1 else "s") + " de una versión anterior (marcas_pendientes.py, ahora etiquetas_pendientes.py)" if quitados else "") + (" (con respaldo)" if sj.exists() else ""), fn)
 # 4. conservar las conversaciones
 if not a.sin_retencion:
     destino = AR.base() / "settings.json"; v = None

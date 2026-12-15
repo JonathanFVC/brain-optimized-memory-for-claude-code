@@ -97,6 +97,7 @@ En los dos modos:
 
 ## 6. Actualizar o desinstalar
 - **Actualizar modelos o librerías:** `python3.12 -I scripts/buscador/preparar_profundo.py --reinstalar` (necesita red; retira el sello y lo vuelve a poner).
+- **Actualizar a una versión nueva del repo:** baja la versión nueva y vuelve a correr el instalador como la primera vez (plan y después `--aplicar`). Copia el código nuevo y migra, con respaldo, lo que cambió de nombre en versiones anteriores: desde 2026-12-15 «marca» se llama «etiqueta» (`--etiqueta`, registro `uso_enrutador_etiquetas.jsonl` con el campo `etiqueta`, hook `etiquetas_pendientes.py`). También actualiza el bloque de la memoria local en tu `CLAUDE.md` (solo lo que está entre sus comentarios de inicio y fin) y las guías de referencia copiadas a `docs/` si son las viejas. Tus `.context/directivas.md` no se tocan: si dicen `--marca`, el plan te avisa.
 - **Desinstalar:** si quieres que Claude Code vuelva a borrar las conversaciones a los 30 días, quita `cleanupPeriodDays` de `~/.claude/settings.json` (el instalador dejó respaldo `.bak-<fecha>`); quita los hooks de `.claude/settings.json`, borra `scripts/` y `.context/` de tu proyecto y, para el índice y los modelos: en macOS `chflags -R nouchg ~/.memoria-local/profundo`; luego `chmod -R u+w ~/.memoria-local && rm -rf ~/.memoria-local`.
 
 ## 7. Privacidad (léelo)
@@ -193,6 +194,7 @@ In both modes:
 
 ## 6. Update or uninstall
 - **Update models or libraries:** `python3.12 -I scripts/buscador/preparar_profundo.py --reinstalar` (needs network; removes the seal and puts it back).
+- **Update to a new version of the repo:** get the new version and run the installer again as the first time (plan, then `--aplicar`). It copies the new code and migrates, with backups, what was renamed in earlier versions: since 2026-12-15 «marca» is called «etiqueta» (`--etiqueta`, log `uso_enrutador_etiquetas.jsonl` with the `etiqueta` field, hook `etiquetas_pendientes.py`). It also updates the local-memory block in your `CLAUDE.md` (only what sits between its start and end comments) and the reference guides copied to `docs/` if they are the old ones. Your `.context/directivas.md` is not touched: if it says `--marca`, the plan warns you.
 - **Uninstall:** if you want Claude Code to delete conversations after 30 days again, remove `cleanupPeriodDays` from `~/.claude/settings.json` (the installer left a `.bak-<date>` backup); remove the hooks from `.claude/settings.json`, delete `scripts/` and `.context/` from your project and, for the index and models: on macOS `chflags -R nouchg ~/.memoria-local/profundo`; then `chmod -R u+w ~/.memoria-local && rm -rf ~/.memoria-local`.
 
 ## 7. Privacy (read this)
