@@ -56,4 +56,14 @@ for q, buscar, fuente in CONSULTAS:
     fallas += not ok; print("OK   " if ok else "FALLA", "consulta", repr(q), "→", (d["fuente"] or "no busca"), "carpeta", d["k"], "conversaciones", d.get("k_conv"), "" if ok else f"(se esperaba {'buscar' if buscar else 'no buscar'} {fuente or ''})")
 ok = E.decidir("checa el slack y dime qué pidió el cliente")["buscar"] is False and E.decidir_consulta("slack cliente pidió formato")["buscar"] is True
 fallas += not ok; print("OK   " if ok else "FALLA", "mismo tema: el mensaje crudo no busca y la consulta de la receta sí")
+# --urgente / --ligero mandan aunque vaya --auto (antes se descartaban y solo contaba la urgencia escrita en el texto)
+import json, os, subprocess, tempfile
+with tempfile.TemporaryDirectory() as casa:
+    entorno = dict(os.environ, BUSCADOR_HOME=casa, BUSCADOR_CALIBRACION="0")
+    todo = str(Path(__file__).resolve().parents[1] / "scripts/buscador/buscar_todo.py")
+    for extra, urgente in (([], False), (["--urgente"], True), (["--ligero"], True)):
+        r = subprocess.run([sys.executable, "-I", todo, "reporte de ventas por sucursal", "--auto", "--explica", *extra], capture_output=True, text=True, env=entorno, timeout=60)
+        d = json.loads(r.stdout or "{}")
+        ok = r.returncode == 0 and d.get("urgente") is urgente and (not urgente or "urgente por bandera" in d.get("motivo", ""))
+        fallas += not ok; print("OK   " if ok else "FALLA", "urgencia con --auto", extra or "(sin bandera)", "→ urgente", d.get("urgente"))
 print("\n" + ("TODO OK" if not fallas else f"{fallas} FALLAS")); sys.exit(1 if fallas else 0)

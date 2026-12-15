@@ -144,6 +144,8 @@ def main():
         msg, resto = args[0], [x for x in args[1:] if x not in ("--auto", "--explica", "--mensaje")]; d = E.decidir(msg) if crudo else E.decidir_consulta(msg)
         if os.environ.get("BUSCADOR_CALIBRACION", "1") != "0":  # el enrutador arranca buscando en las dos y se calibra regla por regla con las marcas (calibrar_enrutador.py)
             import calibrar_enrutador as CAL; d = CAL.aplicar(d, _filas(USO), _filas(MARCAS))
+        if {"--urgente", "--ligero"} & set(resto) and not d["urgente"]:  # una bandera explícita (--urgente o --ligero) manda aunque vaya --auto; antes se descartaba
+            d = {**d, "urgente": True, "motivo": d["motivo"] + " · urgente por bandera"}
         if "--explica" in args: print(json.dumps(d, ensure_ascii=False, indent=1)); return 0
         if not d["buscar"]:
             registrar(msg, d); print(f"No hace falta buscar: {d['motivo']}.")
