@@ -88,7 +88,9 @@ def estado(filas, etiquetas, prior=None):
     prior = prior or prior_por_omision(); ev = evidencia(filas, etiquetas); L = []
     total = sum(len(v) for v in ev.values()); L.append(f"Calibración del enrutador · prior «{prior}» · objetivo de cobertura {OBJETIVO:.2f} · {len(filas)} búsquedas registradas, {sum(1 for _ in etiquetas)} etiquetas ({total} con información válida)")
     L.append(f"{'regla':<62}{'n':>4}  {'ninguna':>7} {'v1':>4} {'v2':>4} {'ambas':>5}  acción vigente")
-    reglas = sorted({f.get('regla') or regla_id(f.get('motivo', '')) for f in filas}, key=lambda r: -len(ev.get(r, [])))
+    uso = {}  # cuántas búsquedas registradas usó cada regla, en orden de aparición (un set no tiene orden fijo: cambiaba en cada corrida)
+    for f in filas: r = f.get('regla') or regla_id(f.get('motivo', '')); uso[r] = uso.get(r, 0) + 1
+    reglas = sorted(uso, key=lambda r: (-len(ev.get(r, [])), -uso[r], r))  # orden total: más etiquetas válidas, luego más usada, luego por nombre
     for r in reglas:
         obs = ev.get(r, []); orig = next((f.get('original') for f in reversed(filas) if (f.get('regla') or regla_id(f.get('motivo', ''))) == r and f.get('original')), 'ambas'); a, nota = accion_vigente(r, obs, orig, prior); c = {k: obs.count(k) for k in ("ninguna", "v1", "v2", "ambas")}
         L.append(f"{r[:60]:<62}{len(obs):>4}  {c['ninguna']:>7} {c['v1']:>4} {c['v2']:>4} {c['ambas']:>5}  {a} ({nota})")

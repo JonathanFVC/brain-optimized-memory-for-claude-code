@@ -299,7 +299,7 @@ def terminos_nuevos(pregunta, raiz=None):
     ext = []
     if raiz:
         al = cargar_alias(raiz)
-        for w in set(re.findall(r"[a-z0-9]{2,}", q)):
+        for w in dict.fromkeys(re.findall(r"[a-z0-9]{2,}", q)):  # en el orden de la pregunta, sin repetir (un set cambiaba el orden en cada corrida)
             if w in al:
                 ext += [x for x in re.findall(r"[a-z0-9]{3,}", al[w]) if x not in STOP and x not in pal]
     return frases, comps, pal, list(dict.fromkeys(ext))
