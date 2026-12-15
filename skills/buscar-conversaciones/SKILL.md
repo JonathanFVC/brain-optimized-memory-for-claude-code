@@ -21,7 +21,7 @@ Usa esta skill cuando la pregunta es sobre **lo hablado y no documentado** («¿
    - **Urgente** («lo necesito YA», «apúrate», «urgente»): `buscar_todo.py` lo detecta y busca en rápido; con `buscar_sesiones.py`, agrega `--ligero`. Si no encuentra nada o termina con «→ Sugerencia: confianza baja», dile al usuario que no encontraste nada y que sigues con una búsqueda completa, y córrela sin `--ligero`.
    - **`--ultraligero` (o `--solo-v2`):** sin modelos (≈ 0.1 s) y de menor precisión; solo si el usuario lo elige.
 5. **Lee el resultado como un mapa:** abre el rango citado (`uuid:línea` en el `.jsonl`, o `ruta:línea` en la carpeta), confirma, mira la fecha (puede haber decisiones superadas) y verifica el estado vivo.
-6. **Marca el uso:** con `buscar_sesiones.py`, `--util N` si el fragmento sirvió y `--inutil N` si no. Con `buscar_todo.py`, cuando detectes que se cumplieron los criterios de la tarea (no al terminar la conversación), `--marca v1|v2|ambas|ninguna "<tarea>" --id <búsqueda>` con la fuente que aportó: así el enrutador se calibra solo (`docs/criterio-busqueda.md`).
+6. **Registra el uso:** con `buscar_sesiones.py`, `--util N` si el fragmento sirvió y `--inutil N` si no. Con `buscar_todo.py`, cuando detectes que se cumplieron los criterios de la tarea (no al terminar la conversación), `--etiqueta v1|v2|ambas|ninguna "<tarea>" --id <búsqueda>` con la fuente que aportó: así el enrutador se calibra solo (`docs/criterio-busqueda.md`).
 
 ## Límites
 - Busca en las fuentes de `~/.memoria-local/fuentes.txt` (el instalador pone ahí todas tus conversaciones: proyectos, sesiones «Local» sin carpeta y carpeta personal); sin ese archivo, solo en las del proyecto actual (otra carpeta con `--sesiones`).

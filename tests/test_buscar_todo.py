@@ -24,8 +24,8 @@ try:
     for nombre, ok in (("termina bien", r.returncode == 0), ("trae las dos secciones", "== 💬" in o and "== 📁" in o), ("V2: encuentra la sesión del formato del reporte", "bbbbbbbb" in v2), ("V1: encuentra el documento de la exportación", "docs/exportacion.md" in v1)):
         print("OK   " if ok else "FALLA", nombre); fallas.append(nombre) if not ok else None
     if fallas: print(r.stdout[-600:], r.stderr[-600:])
-    r = subprocess.run([PY, "-I", str(REPO / "scripts/buscador/buscar_todo.py"), "--marca", "v1", "ABC-123"], capture_output=True, text=True, env=env)
-    ok = r.returncode == 0 and "Marcada" in r.stdout; print("OK   " if ok else "FALLA", "marca de resultado y registro local"); fallas.append("marca") if not ok else None
+    r = subprocess.run([PY, "-I", str(REPO / "scripts/buscador/buscar_todo.py"), "--etiqueta", "v1", "ABC-123"], capture_output=True, text=True, env=env)
+    ok = r.returncode == 0 and "Etiquetada" in r.stdout; print("OK   " if ok else "FALLA", "etiqueta de resultado y registro local"); fallas.append("etiqueta") if not ok else None
 finally:
     shutil.rmtree(TMP, ignore_errors=True)  # incluye los índices y vectores de prueba
 print("\n" + ("TODO OK" if not fallas else "FALLAS: " + ", ".join(fallas))); sys.exit(1 if fallas else 0)

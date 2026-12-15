@@ -28,7 +28,7 @@ Con el profundo (V2 + vectores → gte) como primera etapa, `Qwen3-Reranker-0.6B
 - **Mezclar** el orden del reordenador con el de BM25 por RRF: −0.014 a −0.052.
 - **Contexto del turno anterior** antepuesto al turno (versión sin LLM del «contextual retrieval»): −0.012 (solo turnos cortos) y −0.031 (todos).
 - **Instrucción de tarea** de Qwen3-Reranker en español o inglés en lugar de la de fábrica: −0.004 a −0.006.
-Sin probar por costo: contexto escrito por un modelo de lenguaje local, datos extraídos por turno (key expansion de LongMemEval) y afinar el reordenador con tus marcas de uso (`--util` / `--inutil`) cuando se acumulen. Punto débil conocido: las preguntas de «dos pasos» (≈ 30 % en el top 5).
+Sin probar por costo: contexto escrito por un modelo de lenguaje local, datos extraídos por turno (key expansion de LongMemEval) y afinar el reordenador con tus registros de uso (`--util` / `--inutil`) cuando se acumulen. Punto débil conocido: las preguntas de «dos pasos» (≈ 30 % en el top 5).
 
 ## ¿Y los modelos sin V2?
 Con los mismos modelos pero sin BM25: **e5 solo 0.357** (peor que V2 solo); e5 → gte con 20, 50 y 100 candidatos: 0.496, 0.555 y **0.591**; contra el profundo (0.625) la diferencia con 100 candidatos no es significativa (−0.034, IC95 [−0.087, +0.017]) pero cuesta 5 veces más trabajo del reordenador. Con 100 candidatos gana en las preguntas difíciles (0.534 contra 0.475) y pierde en las literales. La respuesta correcta estaba entre los 100 primeros candidatos en 153 de 183 preguntas con vectores y en 163 con BM25: se complementan.

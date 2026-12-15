@@ -22,7 +22,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"${CLAUDE_PROJECT_DIR:-$PWD}/scripts/buscador/marcas_pendientes.py\" 2>/dev/null || true"
+            "command": "python3 -I \"${CLAUDE_PROJECT_DIR:-$PWD}/scripts/buscador/etiquetas_pendientes.py\" 2>/dev/null || true"
           }
         ]
       }
@@ -36,7 +36,7 @@
           },
           {
             "type": "command",
-            "command": "python3 -I \"${CLAUDE_PROJECT_DIR:-$PWD}/scripts/buscador/marcas_pendientes.py\" 2>/dev/null || true"
+            "command": "python3 -I \"${CLAUDE_PROJECT_DIR:-$PWD}/scripts/buscador/etiquetas_pendientes.py\" 2>/dev/null || true"
           }
         ]
       }

@@ -80,10 +80,10 @@ El enrutador busca con el **contenido** del pedido (no con la instrucción) y di
 
 ## 5 quinquies. El enrutador se autocalibra con el uso _(2026-11-27)_
 - **Arranque:** busca siempre en las dos fuentes (V1 + V2). No calibra las reglas que no pueden buscar (saludo, seguimiento, imagen suelta, pedido vago, texto pegado sin contenido).
-- **Marcas:** cuando se cumplen los criterios de la tarea (no al terminar la conversación; una conversación puede traer varias tareas), `buscar_todo.py --marca v1|v2|ambas|ninguna <tarea> [--id <búsqueda>]` dice qué fuente **aportó de verdad**. Cada búsqueda imprime su id; sin `--id` la marca se ata a la última **de esta conversación** (cada búsqueda guarda el id de la conversación). Si hay duda de que ya se cumplieron los criterios, todavía no se marca. Las comprobaciones se marcan `--marca prueba` (el informe no las cuenta) o se buscan con `--prueba` (sin registrar). El hook `marcas_pendientes.py` recuerda en una línea las búsquedas de la conversación que siguen sin marca, también justo después de compactar (≈ 100 tokens por mensaje solo mientras haya alguna).
-- **Decisión por regla:** cada regla acumula las marcas de las tareas que pasaron por ella y toma la acción **más barata** (ninguna 0 < carpeta 510 < conversaciones 980 < las dos 1,460 tokens) cuya **cobertura** (fracción de marcas que esa acción habría satisfecho) tenga un límite inferior de Wilson (95 %, una cola) ≥ 0.90. Con marcas perfectas son ≈ 25 por regla; con fallos, más. Sin evidencia: las dos fuentes (o la decisión original con `BUSCADOR_PRIOR=reglas`, con alarma si la original falla).
-- **Sondeo:** una de cada 10 veces una regla ya estrechada busca igual en las dos; una búsqueda estrecha solo aporta marcas que **revelan una falla** (las que coinciden no cuentan: no sabemos qué se perdió).
-- **Ritmo esperado:** ≈ 1,000 marcas en total para las reglas frecuentes; las raras pueden no estrecharse nunca. Con las 221 etiquetas reales del autor, repetidas en orden, ninguna regla llegó al umbral: es seguro (sin fallos graves arrancando en las dos) pero no ahorra hasta tener más marcas. En esas pruebas los modelos generales (embeddings, clasificadores) no mejoraron a las reglas.
+- **Etiquetas:** cuando se cumplen los criterios de la tarea (no al terminar la conversación; una conversación puede traer varias tareas), `buscar_todo.py --etiqueta v1|v2|ambas|ninguna <tarea> [--id <búsqueda>]` dice qué fuente **aportó de verdad**. Cada búsqueda imprime su id; sin `--id` la etiqueta se ata a la última **de esta conversación** (cada búsqueda guarda el id de la conversación). Si hay duda de que ya se cumplieron los criterios, todavía no se etiqueta. Las comprobaciones se etiquetan `--etiqueta prueba` (el informe no las cuenta) o se buscan con `--prueba` (sin registrar). El hook `etiquetas_pendientes.py` recuerda en una línea las búsquedas de la conversación que siguen sin etiqueta, también justo después de compactar (≈ 100 tokens por mensaje solo mientras haya alguna).
+- **Decisión por regla:** cada regla acumula las etiquetas de las tareas que pasaron por ella y toma la acción **más barata** (ninguna 0 < carpeta 510 < conversaciones 980 < las dos 1,460 tokens) cuya **cobertura** (fracción de etiquetas que esa acción habría satisfecho) tenga un límite inferior de Wilson (95 %, una cola) ≥ 0.90. Con etiquetas perfectas son ≈ 25 por regla; con fallos, más. Sin evidencia: las dos fuentes (o la decisión original con `BUSCADOR_PRIOR=reglas`, con alarma si la original falla).
+- **Sondeo:** una de cada 10 veces una regla ya estrechada busca igual en las dos; una búsqueda estrecha solo aporta etiquetas que **revelan una falla** (las que coinciden no cuentan: no sabemos qué se perdió).
+- **Ritmo esperado:** ≈ 1,000 etiquetas en total para las reglas frecuentes; las raras pueden no estrecharse nunca. Con las 221 etiquetas reales del autor, repetidas en orden, ninguna regla llegó al umbral: es seguro (sin fallos graves arrancando en las dos) pero no ahorra hasta tener más etiquetas. En esas pruebas los modelos generales (embeddings, clasificadores) no mejoraron a las reglas.
 - **Reglas fijas (no se calibran, porque no pueden buscar):** saludos y respuestas cortas, seguimientos, pedidos vagos o sin contenido, imágenes sueltas, texto pegado sin contenido y, desde 2026-12-10, la consulta de la receta sin palabras buscables (antes esta última se ampliaba a las dos fuentes).
 - **Ajuste manual por etapas:** skill `ajustar-enrutador`. Estado: `--calibracion`. Apagar: `BUSCADOR_CALIBRACION=0`.
 
@@ -105,7 +105,7 @@ El enrutador busca con el **contenido** del pedido (no con la instrucción) y di
 ## 6. Qué se hace con el resultado
 - Es un **mapa**, no la respuesta: se abre el rango citado (`ruta:línea` o `sesión:línea`), se mira la **fecha** (puede haber decisiones superadas) y se **verifica el estado vivo** antes de afirmar algo.
 - La confianza «baja» no se cita como hecho; «media» y «alta» se verifican igual.
-- Se marca `--util N` o `--inutil N` (registro local de uso) sin pedirle nada al usuario.
+- Se registra `--util N` o `--inutil N` (registro local de uso) sin pedirle nada al usuario.
 - Si el resultado cambia el plan o ahorra trabajo, se dice en una línea.
 
 ## 7. Evidencia visible
@@ -118,7 +118,7 @@ Modelos no instalados o error: se avisa en una línea y se usa el modo disponibl
 El índice guarda **todo sin enmascarar**. Los resultados pueden traer contraseñas o datos de personas: se usan solo para el trabajo del usuario, **nunca se pegan en lugares compartidos o públicos** sin permiso, y `--ocultar` los enmascara al mostrarlos.
 
 ## 11. Cómo se revisa
-A las dos semanas, con `--uso-stats`: consultas por tarea, fracción marcada y fracción útil. Si menos del 40 % de las búsquedas resultan útiles, se aprieta la lista de «cuándo NO»; si casi nunca se usa, se revisa que la regla de entrada se esté aplicando.
+A las dos semanas, con `--uso-stats`: consultas por tarea, fracción registrada y fracción útil. Si menos del 40 % de las búsquedas resultan útiles, se aprieta la lista de «cuándo NO»; si casi nunca se usa, se revisa que la regla de entrada se esté aplicando.
 
 ## Casos de prueba del criterio (para comprobar que no es ambiguo)
 | Mensaje | ¿Busca? | Fuente |
@@ -204,10 +204,10 @@ The router searches with the **content** of the request (not the instruction) an
 
 ## 5 quinquies. The router calibrates itself with use _(2026-11-27)_
 - **Start:** it always searches both sources (V1 + V2). Rules that cannot search (greeting, follow-up, bare image, vague request, pasted text with no content) are never calibrated.
-- **Marks:** when a task's criteria are met (not when the conversation ends; one conversation may hold several tasks), `buscar_todo.py --marca v1|v2|ambas|ninguna <task> [--id <search>]` says which source **really helped**. Each search prints its id; without `--id` the mark attaches to the latest one **of this conversation** (each search stores the conversation id). If it is doubtful that the criteria are met, do not mark yet. Checks are marked `--marca prueba` (the report does not count them) or searched with `--prueba` (not logged). The `marcas_pendientes.py` hook reminds in one line the conversation's searches that still have no mark, also right after compacting (≈ 100 tokens per message only while there is one).
-- **Per-rule decision:** each rule collects the marks of the tasks that went through it and takes the **cheapest** action (none 0 < folder 510 < conversations 980 < both 1,460 tokens) whose **coverage** (share of marks that action would have satisfied) has a Wilson lower bound (95 %, one-sided) ≥ 0.90. With perfect marks that is ≈ 25 per rule; with failures, more. Without evidence: both sources (or the original decision with `BUSCADOR_PRIOR=reglas`, with an alarm if the original fails).
-- **Probe:** one time in ten a narrowed rule searches both anyway; a narrow search contributes only marks that **reveal a failure** (matching ones do not count: we do not know what was missed).
-- **Expected pace:** ≈ 1,000 marks in total for the frequent rules; rare ones may never narrow. With the author's 221 real labels replayed in order, no rule reached the threshold: it is safe (no serious failures starting from both) but it does not save tokens until there are more marks. In those tests general models (embeddings, classifiers) did not beat the rules.
+- **Labels:** when a task's criteria are met (not when the conversation ends; one conversation may hold several tasks), `buscar_todo.py --etiqueta v1|v2|ambas|ninguna <task> [--id <search>]` says which source **really helped**. Each search prints its id; without `--id` the label attaches to the latest one **of this conversation** (each search stores the conversation id). If it is doubtful that the criteria are met, do not label yet. Checks are labeled `--etiqueta prueba` (the report does not count them) or searched with `--prueba` (not logged). The `etiquetas_pendientes.py` hook reminds in one line the conversation's searches that still have no label, also right after compacting (≈ 100 tokens per message only while there is one).
+- **Per-rule decision:** each rule collects the labels of the tasks that went through it and takes the **cheapest** action (none 0 < folder 510 < conversations 980 < both 1,460 tokens) whose **coverage** (share of labels that action would have satisfied) has a Wilson lower bound (95 %, one-sided) ≥ 0.90. With perfect labels that is ≈ 25 per rule; with failures, more. Without evidence: both sources (or the original decision with `BUSCADOR_PRIOR=reglas`, with an alarm if the original fails).
+- **Probe:** one time in ten a narrowed rule searches both anyway; a narrow search contributes only labels that **reveal a failure** (matching ones do not count: we do not know what was missed).
+- **Expected pace:** ≈ 1,000 labels in total for the frequent rules; rare ones may never narrow. With the author's 221 real labels replayed in order, no rule reached the threshold: it is safe (no serious failures starting from both) but it does not save tokens until there are more labels. In those tests general models (embeddings, classifiers) did not beat the rules.
 - **Fixed rules (never calibrated, because they cannot search):** greetings and short replies, follow-ups, vague or empty requests, bare images, pasted text with no content and, since 2026-12-10, a recipe query with no searchable words (before, this last one was widened to both sources).
 - **Manual adjustment in stages:** skill `ajustar-enrutador`. Status: `--calibracion`. Turn off: `BUSCADOR_CALIBRACION=0`.
 
@@ -217,7 +217,7 @@ The router searches with the **content** of the request (not the instruction) an
 ## 6. What to do with the result
 - It is a **map**, not the answer: open the cited range (`path:line` or `session:line`), check the **date** (decisions may be superseded) and **verify the live state** before asserting anything.
 - "Low" confidence is not quoted as fact; "medium" and "high" are verified anyway.
-- Mark `--util N` or `--inutil N` (local usage log) without asking the user.
+- Log `--util N` or `--inutil N` (local usage log) without asking the user.
 - If the result changes the plan or saves work, say so in one line.
 
 ## 7. Visible evidence
@@ -230,4 +230,4 @@ Models not installed or an error: say so in one line and use the closest availab
 The index stores **everything unmasked**. Results may contain passwords or personal data: use them only for the user's work, **never paste them into shared or public places** without permission, and `--ocultar` masks them when displaying.
 
 ## 11. How it is reviewed
-After two weeks, with `--uso-stats`: searches per task, fraction marked and fraction useful. If fewer than 40 % of searches turn out useful, tighten the "when NOT" list; if it is almost never used, check that the entry rule is being applied.
+After two weeks, with `--uso-stats`: searches per task, fraction logged and fraction useful. If fewer than 40 % of searches turn out useful, tighten the "when NOT" list; if it is almost never used, check that the entry rule is being applied.

@@ -4,7 +4,7 @@
 
 ## Qué es sensible aquí
 - **El índice (`~/.memoria-local/sesiones.db`) y los vectores:** guardan el texto de tus conversaciones **sin enmascarar** (contraseñas incluidas, si las pegaste). Carpeta 700, archivos 600. No los copies, subas ni compartas. `--ocultar` solo enmascara al mostrar resultados.
-- **El registro de uso** (`uso/`): ids y posiciones (y el id de la conversación), no texto, pero revela qué buscas. El hook `marcas_pendientes.py` solo lee ese registro y, para búsquedas viejas, el transcript local de la conversación; no escribe nada ni usa la red.
+- **El registro de uso** (`uso/`): ids y posiciones (y el id de la conversación), no texto, pero revela qué buscas. El hook `etiquetas_pendientes.py` solo lee ese registro y, para búsquedas viejas, el transcript local de la conversación; no escribe nada ni usa la red.
 - **Tus directivas y memorias:** suelen describir tu trabajo. Este repositorio trae solo ejemplos ficticios; antes de publicar un repo propio que las incluya, revísalas.
 - **El mapa de lugares** (`~/.memoria-local/lugares.md` y `.json`) y **`fuentes.txt`**: rutas de tu equipo donde Claude tuvo presencia. No traen texto de conversaciones, pero describen tu equipo: no los publiques.
 - **Conservar las conversaciones:** el instalador sube `cleanupPeriodDays` para que Claude Code no las borre a los 30 días. Es lo que permite buscarlas, pero también guarda más tiempo lo que pegaste en ellas; `--sin-retencion` lo omite.
